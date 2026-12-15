@@ -1,3 +1,4 @@
+import { describe } from './controls.js'
 import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -65,8 +66,14 @@ export function resolve(step, view, target, mode) {
   let row, id = step.id
   if (step.op === 'find') {
     const hits = [...view.elements].filter(([, label]) => label && contains(label, step.text))
-    if (hits.length !== 1 || view.incomplete) throw new Error('Need one unambiguous match in a complete window tree')
-    id = hits[0][0]
+    // Prefer a unique full title over longer alternatives. Only disambiguate when
+    // every candidate has a recognized title. Never use selection order as a tie-break.
+    const controls = hits.map(([, label]) => describe(label))
+    const exact = controls.filter(item => item?.name.toLowerCase() === step.text.toLowerCase())
+    if (view.incomplete || [...view.elements.values()].includes(null)) throw new Error('Incomplete or ambiguous control tree')
+    if (exact.length === 1 && controls.every(Boolean)) id = exact[0].id
+    else if (hits.length === 1) id = hits[0][0]
+    else throw new Error('Need one unambiguous match in a complete window tree')
   }
   if (id !== undefined) {
     row = view.elements.get(id)

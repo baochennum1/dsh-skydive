@@ -82,3 +82,17 @@ test('changed labels cause replanning and a changed intermediate frame skips pol
   assert.equal(d.sent.length, 1)
   assert.equal(n, 2)
 })
+
+test('find prefers a single exact title among overlapping controls, never a tie or unknown role', async () => {
+  for (const reverse of [true, false]) {
+    const d = fixture()
+    const controls = ['- [2] AXButton "Open copy"', '- [3] AXButton "Open"']
+    d.tree = (reverse ? controls.reverse() : controls).join('\n')
+    await execute(d, { plan: 'find Open', until: undefined })
+    assert.equal(d.calls.find(c => c.method === 'invoke').params.elementId, '3')
+    d.tree += '\n- [4] AXButton "OPEN"'
+    await assert.rejects(execute(d, { plan: 'find Open' }), /unambiguous/)
+    d.tree = '- [1] AXMenuItem "Open"\n- [2] AXButton "Open"'
+    await assert.rejects(execute(d, { plan: 'find Open' }), /unambiguous/)
+  }
+})
