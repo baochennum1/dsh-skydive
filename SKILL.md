@@ -35,3 +35,11 @@ deletion, sharing or sending without explicit user authorization. Never replay u
 Read the final frame to verify the requested effect. A dispatch acknowledgement alone
 does not establish success. Use `watch` with `frame` or `until` to wait for a transition.
 On stale state, inspect again. On value-mismatch or repeat-blocked, check the latest tree and avoid a second submission. Use `history` for timing and the DSH stop control to cancel.
+
+Use `voice` only if explicitly requested by the user and listed in the tool schema.
+Select an exact application and window ID with the user. Pass only op, app, windowId
+and mode. Default to preview. The user starts, edits and confirms dictation in a
+local panel. A closed panel without results is not authorization to do anything.
+After a stop, do not replay. The last result and per-command metrics are returned
+when the panel closes. A typed task such as 把名称改为北京，然后保存 can also run
+locally against a uniquely named writable field and an exact 保存 button.

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { validate } from '../src/run.js'
+import { validateVoice } from '../src/voice/session.js'
 import { compile } from '../src/workflow.js'
 import { name } from '../src/plugin.js'
 import { report, score } from '../bench/online/report.js'
@@ -36,5 +37,9 @@ test('published benchmark reports recompute from every recorded trial', () => {
 test('README examples remain valid tool arguments', () => {
   const examples = [...read('README.md').matchAll(/\x60\x60\x60json\n([^\n]+)\n/g)]
   assert.ok(examples.length >= 6)
-  for (const [, body] of examples) validate(compile(JSON.parse(body)))
+  for (const [, body] of examples) {
+    const args = JSON.parse(body)
+    if (args.op === 'voice') validateVoice(args)
+    else validate(compile(args))
+  }
 })
