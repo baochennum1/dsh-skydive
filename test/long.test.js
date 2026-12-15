@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { guardExecution } from '../bench/long/host.js'
-import { dataFor, judge, longTasks, request } from '../bench/long/tasks.js'
+import { dataFor, defaultLongTasks, judge, longTasks, request } from '../bench/long/tasks.js'
 import { suites } from '../bench/online/cases.js'
 import { report } from '../bench/online/report.js'
 
 test('long tasks have independent goals, a shared boundary and a report suite', () => {
-  assert.deepEqual(suites.long, longTasks)
+  assert.deepEqual(suites.long, defaultLongTasks)
+  assert.ok(longTasks.includes('game2048long') && !defaultLongTasks.includes('game2048long'))
   const app = { name: 'Google Chrome', selector: '4242' }
   for (const task of longTasks) {
     const spec = dataFor(task, 0)
@@ -36,6 +37,7 @@ test('2048 verification uses the independently stored score on the game page onl
   const spec = dataFor('game2048', 0)
   assert.equal(judge(spec, { task: 'game2048', url: 'https://2048game.com/', score: 100 }).correct, true)
   assert.equal(judge(spec, { task: 'game2048', url: 'https://2048game.com/', score: 99 }).correct, false)
+  assert.equal(judge(spec, { task: 'game2048', url: 'https://2048game.com/', score: 0, best: 100 }).correct, true)
   assert.equal(judge(spec, { task: 'game2048', url: 'https://example.test/', score: 500 }).correct, false)
   const long = dataFor('game2048long', 0)
   assert.equal(long.target, 10000)

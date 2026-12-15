@@ -7,7 +7,7 @@ import { measure } from '../online/measure.js'
 import { score } from '../online/report.js'
 import { connectTarget, listPages } from './cdp.js'
 import { launchBrowser } from './desktop.js'
-import { dataFor, judge, longTasks, readState, request } from './tasks.js'
+import { dataFor, defaultLongTasks, judge, longTasks, readState, request } from './tasks.js'
 
 export const name = 'long-bench'
 export const inject = ['agents', 'tools', 'llm', 'agentDefaultModel']
@@ -179,7 +179,7 @@ export function apply(ctx) {
 
   async function main() {
     const only = process.env.FLOW_ONLY
-    const tasks = only ? longTasks.filter(task => task === only) : longTasks
+    const tasks = only ? longTasks.filter(task => task === only) : defaultLongTasks
     assert.ok(tasks.length, 'Unknown FLOW_ONLY task')
     const groups = groupFilter ? [groupFilter] : ['builtin', 'flow']
     console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions, suite: 'long',
