@@ -15,7 +15,11 @@ export async function* decode(chunks, signal) {
       if (!row.trim()) continue
       signal.throwIfAborted()
       if (++count > limits.lines) throw new Error('Command budget exhausted')
-      yield command(row)
+      try {
+        yield command(row)
+      } catch (error) {
+        throw new Error(error.message + ' (line ' + count + ': ' + row.slice(0, 120) + ')')
+      }
     }
     if (pending.length > limits.line + 1) throw new Error('Command too long')
   }

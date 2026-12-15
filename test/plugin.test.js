@@ -242,3 +242,13 @@ test('a stop after the first dispatched input cancels the queued second input', 
   await rejected
   assert.deepEqual(h.d.calls.filter(c => c.method === 'invoke').map(c => c.params.elementId), ['1'])
 })
+
+test('observe results steer multi-step work toward task without changing the observation', async () => {
+  const h = harness()
+  const observed = await h.call({ op: 'observe', app: 'Fixture' })
+  const [block] = h.tool.output.render({}, observed)
+  const text = JSON.parse(block.text)
+  assert.equal(text.status, 'observed')
+  assert.match(text.guidance, /call task once with the whole goal/)
+  assert.ok(text.tree.includes('Increment'))
+})

@@ -35,7 +35,9 @@ function render(_, value) {
   const { image, ...result } = value
   const guidance = result.status === 'dispatched' || result.status === 'repeat-blocked'
     ? 'Check the current tree for the requested result. Do not repeat an input to verify it. Use watch for pending changes.'
-    : undefined
+    : result.status === 'observed'
+      ? 'For multi-step or dynamic work, call task once with the whole goal and rounds up to 12 instead of hand-writing numeric click/set steps from this tree. Use apply or act only when every exact label and value is already known.'
+      : undefined
   return [{ type: 'text', text: JSON.stringify({ guidance, ...result }) }, ...(image ? [image] : [])]
 }
 

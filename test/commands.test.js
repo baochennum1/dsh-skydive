@@ -75,3 +75,7 @@ test('the streamed planner grammar exposes exact labels and paragraph replacemen
   assert.equal(parsePlan('fill Title = Blue\ncheck Sound\nfind Save\ndone').length, 4)
   assert.equal(parsePlan('key cmd+a\nreplace-lines [["Old","New"]]\nkey cmd+s').length, 3)
 })
+
+test('invalid streamed lines report the line number and excerpt', async () => {
+  await assert.rejects(read([delta('find Increment\nclick 2000 1\n'), finish]), /line 2: click 2000 1/)
+})
