@@ -1,12 +1,12 @@
 # DSH Skydive 交接
 
-更新于 2026-12-16。交接前的代码基线是本地 `main` 的 `3c3728a`，工作区干净，未配置 Git 远端。本文之后的提交以 `git log` 为准。
+更新于 2026-12-16。交接前的代码基线是本地 `main` 的 `9a287ed`，工作区干净，未配置 Git 远端。本文之后的提交以 `git log` 为准。
 
 ## 接手先看
 
 用户希望在 DeepSeek Harness（DSH）中实现低延迟、流式的电脑操作，尤其想避免模型把一次修改拆成「读界面、改字段、保存、再读界面」四次调用。用户关心真实在线模型下的首动作、总耗时和任务准确率，也想用语音连续下指令、打断执行。上一轮加入了长程真实任务：浏览器里搜索图片资源、通过 cua 在浏览器里玩 2048；本轮又要求把 2048 长局目标拉到 10000 分继续测。
 
-**先看新补的两组证据。** 普通自然语言请求组的真实应用结果是混合的，还没有稳定加速证据；长程真实网页任务在 100 分短局上完成了 2 轮。10000 分长局多次探索最高只到约 3200 分，是明确的失败项，不要当作已完成；下一步优先解决长局策略与稳定性，再补样本和路由。
+**先看新补的两组证据。** 普通自然语言请求组的真实应用结果是混合的，还没有稳定加速证据；长程真实网页任务在 100 分短局上完成了 2 轮。10000 分长局的一轮同预算配对中，内置 `cua_run_code` 用约 741 秒通过，插件 `cua_flow` 用满 900 秒最高 6608 分未通过（此前 5 次 flow 探索最高 3196）；下一步优先改善长局玩法策略，再补样本和路由。
 
 - 用户要求按功能分层提交，遵循 Conventional Commits。代码、注释和发布文案使用中性表述，不写参考项目的仓库名或来源叙述。保留适用的许可与署名要求。
 - [README.md](README.md) 讲安装、指令和权限。[SKILL.md](SKILL.md) 是提供给 DSH 模型的操作说明。[BENCHMARK.md](BENCHMARK.md) 有测试口径、失败样本及完整表格。
@@ -43,11 +43,18 @@
 
 插件组总耗时 P90 为 38982 ms，内置 124665 ms；外层工具调用中位数 9.5 对 22 次，模型请求 12 对 24 次。插件实际 op 为 `observe` 22、`act` 22、`task` 5、`watch` 4、`help` 1；规划请求中位数 1、P90 2。2048 两对插件总耗时 38.98 s 和 16.63 s，内置 53.24 s 和 124.67 s。误报和多余操作均为 0。样本只有 2 轮、单机、单一模型；图片只核对搜索与详情态，不核对图像语义；2048 用的是 DOM 棋盘（可由控件树读取）的站点，画布游戏和 `vision` 路径未验证。结果不能当作普遍提速证明。
 
-### 2048 10000 分长局（本轮新增，未达到）
+### 2048 10000 分长局（内置组通过，插件组未达到）
 
 用户要求把 2048 长局拉到 10000 分试测。新增可选的 `game2048long` 任务（`FLOW_ONLY=game2048long`，不在默认 `long` 套件中；默认套件仍是图片搜索和 100 分 2048）。目标为同一 2048game.com 页面单局至少 10000 分；goal 带简单策略提示（最大块保持在角落、以左/下为主、尽量不按上、一次观察约 12 步再观察）和只用方向键、不要滚动/拖拽/点击地址栏的边界。建议运行：`FLOW_ONLY=game2048long FLOW_GROUP=flow FLOW_TRIALS=1 FLOW_TIMEOUT=1800000 FLOW_TOOLS=1500 FLOW_MODELS=1500 npm run bench:long > long-10k.log`。
 
-本轮做了 5 次插件组探索（最长约 10.8 分钟；未纳入正式 `result.json`）：页面 `bestScore` 峰值约为 1924、4、420、3196、1536，**均未达到 10000**；多次在 1000–3200 分 Game Over 后用 Try again 重开。一次 135 秒的完整 trial 为 93 次工具、101 次模型请求、最终 4 分、`end=completed`、`claimed=false`。过程中还修复了两个验收问题：`gameState` 在游戏结束时会被站点清除，DOM 兜底文本里 `分数` 与 `+增量` 相连会把 2328 误读成 23288，现已只取第一个整数；`game2048long` 判定取 `score` 与 `bestScore` 的较大值，避免已在上一局达到目标却因重开而漏判。内置组 10000 分长局未跑。
+本轮先做了 5 次插件组探索（最长约 10.8 分钟；未纳入正式 `result.json`）：页面 `bestScore` 峰值约为 1924、4、420、3196、1536，均未达到 10000。随后用同一任务、同一预算（900 秒、1500 次工具/模型请求上限）跑了一轮双组配对，结果在 [bench/long/10k-result.json](bench/long/10k-result.json)：
+
+| 组 | 通过 | 单局最高分 | 首动作 | 整轮耗时 | 工具/模型 | 读取 | 错误 | 结束 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 内置 `cua_run_code` | 1/1 | 10000 | 4050 ms | 741375 ms | 88 / 90 | 1848 | 9 | completed |
+| 插件 `cua_flow` | 0/1 | 6608 | 6584 ms | 900004 ms | 358 / 360 | 2002 | 11 | aborted（到时） |
+
+内置组自行写了一个程序：解析控件树棋盘、深度有限的搜索并在循环里发送方向键；中途 Game Over 重开后继续，最终单局达到 10000 分。插件组主要用 `observe`/`act` 的截图与方向键计划（189 次 `act`、169 次 `observe`），约 390 秒达到 6608 分后 Game Over，重开并在 900 秒到时仍未达标。6608 是目前插件组最好成绩；两边 `plans=0`。样本只有 1 轮，不能推广为内置组普遍更强；但这类需要持续策略计算的长局更适合程序化 `cua_run_code`。过程中还修了两个验收问题：`gameState` 在游戏结束时会清除，DOM 兜底里 `分数+增量` 曾把 2328 误读成 23288，现已只取第一个整数；判定取 `score` 与 `bestScore` 的较大值，避免已达标后重开漏判。
 
 ### 本轮修复的准确性问题
 
@@ -72,14 +79,14 @@
 | [single.js](src/single.js)、[snapshot.js](src/snapshot.js)、[connection.js](src/connection.js) | 已有句柄和明确窗口时，单步后台 `find`/`invoke` 可合并为一次程序调用；`reuseMs` 仍需显式传同一帧和窗口、上限 500 ms、默认关闭。`connection.connect` 的合并首读也会重试临时 AX 错误 |
 | [ptc.js](src/ptc.js) | 程序环境桥接和 `flow.frames`。默认保留宿主工具；[直连覆盖](profiles/direct-macos.yml)会改变原生预设可用工具 |
 | [语音会话](src/voice/session.js)、[原生面板](src/voice/Panel.swift)、[本地转写](src/voice/Transcriber.swift) | 标准预设中由[语音覆盖配置](profiles/voice-macos.yml)启用。面板确认的文字走 `task`。现在没有独立回执也会传 `rounds:4`，最多 4 轮；首次调用由 [build.js](src/voice/build.js) 编译和本地签名 |
-| [bench/long](bench/long) | 长程真实网页基准：`cdp.js` 只读 DevTools，`desktop.js` 隔离 Chrome，`tasks.js` 任务与独立判定（默认套件 `images`、`game2048`；可选 `game2048long` 10000 分），`host.js` DSH 宿主、守卫、进度日志和 `FLOW_GROUP`，`run.sh` 启动。默认结果在 `bench/long/result.json`；`report.js` 按 ROUTE 的 `tasks`/`groups` 校验聚焦运行 |
+| [bench/long](bench/long) | 长程真实网页基准：`cdp.js` 只读 DevTools，`desktop.js` 隔离 Chrome，`tasks.js` 任务与独立判定（默认套件 `images`、`game2048`；可选 `game2048long` 10000 分），`host.js` DSH 宿主、守卫、进度日志和 `FLOW_GROUP`，`run.sh` 启动。默认结果在 `bench/long/result.json`，10000 分配对在 `bench/long/10k-result.json`；`report.js` 按 ROUTE 的 `tasks`/`groups` 校验聚焦运行 |
 
 默认 `preview`，真实输入由 DSH 授权。保持窗口范围、风险审批、锁屏检查、取消和重复提交保护。不要为降低延迟跳过写后核对或盲目重试。后台键盘输入仍要求目标窗口是应用的焦点窗口；`activate` 需要前台授权，长程基准在观察者进程中把临时 Chrome 带到前台，普通插件调用不自动激活。当前防重只覆盖部分同轮、同帧按钮操作，不能保证任意动作只发生一次。
 
 ## 长程基准怎么用、注意什么
 
 - 命令：`FLOW_TRIALS=2 npm run bench:long > long.log; node bench/online/report.js < long.log > bench/long/result.json`；抽查用 `FLOW_ONLY=images` 或 `FLOW_ONLY=game2048`。`FLOW_TIMEOUT`、`FLOW_TOOLS`、`FLOW_MODELS` 可调；`FLOW_GROUP=flow|builtin` 可只跑一臂。
-- 10000 分长局：`FLOW_ONLY=game2048long FLOW_GROUP=flow FLOW_TRIALS=1 FLOW_TIMEOUT=1800000 FLOW_TOOLS=1500 FLOW_MODELS=1500 npm run bench:long > long-10k.log`。不传 `FLOW_ONLY` 时默认套件不会包含它；本轮 flow 探索最高约 3196 分，未达到目标，内置组未跑。
+- 10000 分长局：`FLOW_ONLY=game2048long FLOW_TRIALS=1 FLOW_TIMEOUT=900000 FLOW_TOOLS=1500 FLOW_MODELS=1500 npm run bench:long > long-10k.log`（双组配对；加 `FLOW_GROUP=flow` 只跑插件组）。不传 `FLOW_ONLY` 时默认套件不会包含它。本轮配对：内置 10000 分、741 秒通过；插件最高 6608 分、900 秒到时未通过。
 - 需要 Chrome、网络、已授权辅助功能、解锁的桌面。长时间运行前建议 `caffeinate -d -i -m -u`；本轮曾在测试中遇到系统锁屏导致 `SESSION_LOCKED` / `An unlocked desktop is required`，无效试次不能算完整报告。
 - 独立核对：图片要求当前 URL 是 bing.com 图片搜索、`q` 精确等于任务查询、`view=detailV2`、`mediaurl` 存在且页面有实际加载的大图；2048 要求主机名为 2048game.com 且 `max(score, bestScore)` 达到目标（短局 100，长局 10000）。`gameState` 在 Game Over 时会被站点清除，DOM 兜底只取第一个整数，别把 `分数+增量` 拼成更大的数。验证通过只读 CDP，不向被测 Agent 暴露。
 - 守卫允许目标 Chrome 的只读方法和输入，`cua_flow` 必须用给定进程选择器且非 `drive`；其他应用、文件、外部命令和 DevTools 均被拦截。长程组允许截图/vision；自然应用组仍禁止截图。
@@ -132,5 +139,5 @@ node bench/online/report.js < .local/online.log > .local/online.json
 
 1. **在最终代码上重跑普通自然语言的完整 2 轮配对。** 目前完整结果只有修复前基线和首版候选；后续修复只做了单轮抽查。重点记录实际 `op`、规划次数、`mode` 是否漏写导致 `preview`、数字编号误用、完成后多余复核，以及误报和独立验收。自然请求的边界是否要更明确地写「mode=background」需要两边同时考虑，不能只在插件提示里加。
 2. **继续修默认选路，而不是扩大结构化提示。** 标签和值明确时优先一次 `apply`/`act`；需要读取或跨屏时只调用一次 `task`。用相似按钮、字段回显、编号变化、错误保存、预览漏写和中断做回归。`observe` 的转向引导和新版工具描述只做了一轮验证，尚未证明稳定；优先减少 observe/act 碎片和关窗复验，保持写后核对与审批。
-3. **先解决 10000 分长局策略，再扩大样本。** 本轮 5 次 flow 长局探索最高约 3196 分（最长约 10.8 分钟），在 1000–3200 分因 Game Over 重开；说明当前提示下的策略和长上下文稳定性不足，而不是短局验收问题。可尝试更程序化的玩法（内置 `cua_run_code` 臂或让规划器按固定蛇形策略连续执行）、更明确的局面读取、分阶段目标（先稳定破 5000）以及把 Game Over/重开和 `bestScore` 纳入独立追踪。增加图片查询和网站、真实下载/打开结果、画布版 2048 的 `vision` 路径、多标签/多窗口和内容级图像验收。把 2 轮扩到更多轮，保留失败和超时；长程宿主可继续补中途锁屏后的显式暂停/重试记录，不要用工具回执替代 DevTools 验证。
+3. **10000 分长局已有内置通过、插件未通过的配对结果。** 内置 `cua_run_code` 用程序化棋盘解析和搜索，在 741 秒达到 10000 分（88 工具/90 模型）；插件 `cua_flow` 用满 900 秒，最高 6608 分（358 工具/360 模型，约 390 秒达到峰值后 Game Over 重开）。要继续让插件通过，需要把策略计算放进可复用的程序化路径，或让规划器具备真正的局面评估；只加提示或增加时长暂时不够。建议补多轮配对、加入分阶段目标、验证 Game Over/重开后的 `bestScore` 累计，并补图片查询和网站、真实下载/打开结果、画布版 2048 的 `vision` 路径、多标签/多窗口及内容级图像验收。长程宿主可继续补中途锁屏后的显式暂停/重试记录，不要用工具回执替代 DevTools 验证。
 4. **补语音端到端测试。** 用合成输入先串起面板、DSH、临时应用和独立验收。真人输入由用户主动开启麦克风。分别测首段转写、确认至首动作、停止至最后一次派发，验证同音词更正和任务中断后不会继续提交。当前无回执多轮已打通到 `task`，但面板 UI 自动化、音频文件进入面板和停止时间线仍未实现。
