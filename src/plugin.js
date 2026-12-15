@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { grammar } from './commands.js'
+import { Snapshot } from './snapshot.js'
 import { createDriver } from './dsh.js'
 import { metrics, report, run, validate } from './run.js'
 
@@ -22,6 +23,7 @@ const parameters = {
     until: string('Verify a visible AX substring. Skip input if already present.'),
     timeoutMs: { type: 'integer', description: 'Per observation wait, 1..15000 ms.' },
     rounds: { type: 'integer', description: 'Planner bursts, 1..6. Multiple require until.' },
+    reuseMs: { type: 'integer', description: 'Opt in to one recent AX frame for a single find/invoke. Requires matching frame and windowId, max 500 ms.' },
     vision: { type: 'boolean', description: 'Include a DSH window screenshot. Off by default.' },
   },
 }
@@ -37,6 +39,7 @@ export function apply(ctx, config = {}) {
       typeof route.model !== 'string' || !route.model)) throw new Error('planner requires provider and model')
   const active = new Map()
   const handles = new WeakMap()
+  const snapshots = new WeakMap()
   const history = new WeakMap()
   const shutdown = new AbortController()
   const cancel = agent => active.get(agent)?.controller.abort(new Error('Computer use stopped'))
@@ -74,11 +77,15 @@ export function apply(ctx, config = {}) {
       try {
         const retained = handles.get(agent) ?? new Map()
         handles.set(agent, retained)
-        entry.promise = run(args, createDriver(ctx, exec, route, retained), signal, stats)
+        const driver = createDriver(ctx, exec, route, retained)
+        driver.snapshot = snapshots.get(agent) ?? new Snapshot()
+        snapshots.set(agent, driver.snapshot)
+        entry.promise = run(args, driver, signal, stats)
         const result = await entry.promise
         status = result.status ?? 'ok'
         return result
       } catch (error) {
+        snapshots.get(agent)?.clear()
         if (signal.aborted || /STALE_APP|APP_ACCESS|UNKNOWN_TOOL|NATIVE_|CONNECTION|SESSION_LOCKED/.test(error.message)) handles.delete(agent)
         if (signal.aborted) throw signal.reason
         throw new Error(`${error.message} (${stats.dispatched} acknowledged inputs. Inspect before retrying.)`)

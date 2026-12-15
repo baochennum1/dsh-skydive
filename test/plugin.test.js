@@ -109,3 +109,29 @@ test('exclusive execution and cancellation from stop, disposal and plugin unload
     assert.ok(!h.d.calls.some(c => c.method === 'invoke'))
   }
 })
+
+test('short handoff requires explicit opt-in and a matching frame, target and invocation', async () => {
+  for (const override of [{}, { reuseMs: undefined }, { windowId: undefined }, { plan: 'type x' }, { frame: 'old' }]) {
+    const h = harness()
+    const { frame } = await h.call({ op: 'observe', app: 'Fixture' })
+    const r = await h.call({ op: 'act', app: 'Fixture', frame, windowId: 'main',
+      mode: 'background', plan: 'find Increment', reuseMs: 500, ...override })
+    assert.equal(r.metrics.reused, Object.keys(override).length ? 0 : 1)
+    if (override.frame) assert.equal(r.status, 'stale')
+  }
+})
+
+test('a verified goal cancels the planner and rejects trailing input', async () => {
+  let ended = false
+  const h = harness({ planner: async function* () {
+    try {
+      yield output('find Increment\nfind Increment\n')
+      assert.fail('no further model output needed')
+    } finally { ended = true }
+  } })
+  const r = await h.call({ op: 'task', app: 'Fixture', mode: 'background', goal: 'increment once', until: 'Count 1' })
+  assert.equal(r.metrics.dispatched, 1)
+  assert.equal(r.status, 'matched')
+  assert.equal(ended, true)
+  assert.equal(h.requests[0].signal.aborted, true)
+})
