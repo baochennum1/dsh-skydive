@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { compile, workflowOptions } from './workflow.js'
 import { grammar } from './commands.js'
 import { Snapshot } from './snapshot.js'
 import { createDriver } from './dsh.js'
@@ -11,13 +12,14 @@ const string = description => ({ type: 'string', description })
 const parameters = {
   type: 'object', required: ['op'], additionalProperties: false,
   properties: {
-    op: { type: 'string', enum: ['status', 'apps', 'windows', 'observe', 'watch', 'act', 'task', 'history', 'stop'] },
+    op: { type: 'string', enum: ['status', 'apps', 'windows', 'observe', 'watch', 'act', 'apply', 'task', 'history', 'stop'] },
     app: string('Application selector for windows/observe/watch/act/task. DSH may launch it after approval.'),
     windowId: string('Explicit DSH window ID. Omit only with one visible window.'),
     query: string('Filter AX lines by literal terms separated by |, or search installed apps.'),
     frame: string('Prior frame for change detection or stale input rejection.'),
     mode: { type: 'string', enum: ['preview', 'guide', 'background', 'drive'],
       description: 'Preview by default. Background sends app input. Drive requests DSH system input where supported.' },
+    ...workflowOptions,
     plan: string('Only for act. Omit for task. ' + grammar),
     goal: string('task only. Natural language goal, sent with the selected window to the configured DSH model.'),
     until: string('Use independent receipt text. Avoid text echoed in a field. Skip input if already present.'),
@@ -61,10 +63,12 @@ export function apply(ctx, config = {}) {
   })
   ctx.tools.register({
     name: 'cua_flow', parameters, output: { schema: {}, render },
-    description: 'Operate one window. If any value, label or result depends on reading the screen, start with task and describe the entire goal. Never guess labels or translate them. Prefer invoke over click. Combine known field edits and the final button. Only for fully known labels and values use ONE call {"op":"act","app":"…","mode":"background","plan":"fill Name = Sam\\ncheck Alerts\\nfind Apply","until":"visible success text"}. Include the final button. For all dynamic tasks use ONE call {"op":"task","app":"…","mode":"background","goal":"…","until":"visible success text","rounds":4}. Never combine goal and plan. Read the returned tree. Never repeat a completed action.',
+    description: 'Operate one window. For settings, forms or plain-text line edits use one apply with app, mode=background and structured labels (menu, path, fields, enable, disable, submit), or replacements alone for select-all, edit and save on Mac. If any value, label or result depends on reading the screen, start with task and describe the entire goal. Never guess labels or translate them. Prefer invoke over click. Combine known field edits and the final button. Only for fully known labels and values use ONE call {"op":"act","app":"…","mode":"background","plan":"fill Name = Sam\\ncheck Alerts\\nfind Apply","until":"visible success text"}. Include the final button. For all dynamic tasks use ONE call {"op":"task","app":"…","mode":"background","goal":"…","until":"visible success text","rounds":4}. Never combine goal and plan. Read the returned tree. Never repeat a completed action.',
     async execute(args, exec) {
       const { agent } = exec
       if (!agent || exec.host) throw new Error('A local DSH agent is required')
+      const operation = args?.op
+      args = compile(args)
       validate(args)
       if (exec.parent && ctx.tools.get('run_code', agent)) {
         const url = JSON.stringify(new URL('./ptc.js', import.meta.url).href)
@@ -107,7 +111,7 @@ export function apply(ctx, config = {}) {
       } finally {
         active.delete(agent)
         stats.totalMs = performance.now() - started
-        const record = { op: args.op, status: signal.aborted ? 'cancelled' : status, ...report(stats) }
+        const record = { op: operation, status: signal.aborted ? 'cancelled' : status, ...report(stats) }
         history.set(agent, [...(history.get(agent) ?? []).slice(-19), record])
       }
     },

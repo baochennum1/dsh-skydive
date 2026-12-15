@@ -7,7 +7,7 @@ show | activate | wait MS (1..2000) | expect VISIBLE_TEXT | expect CHECKBOX_LABE
 IDs are from [ID] in the current accessibility tree. Text is literal after one space.
 Use refresh to end a burst and request another observation. Use done to request verification.`
 
-export const grammar = 'replace-lines [["OLD LINE","NEW LINE"],...] on fully selected plain text only\nfill FIELD_LABEL = VALUE | check CHECKBOX_LABEL | uncheck CHECKBOX_LABEL\n' + plannerGrammar
+export const grammar = 'menu UNIQUE_ITEM_NAME (open its popup button)\nreplace-lines [["OLD LINE","NEW LINE"],...] on fully selected plain text only\nfill FIELD_LABEL = VALUE | check CHECKBOX_LABEL | uncheck CHECKBOX_LABEL\n' + plannerGrammar
 
 export const limits = Object.freeze({ lines: 32, line: 4096, total: 16384 })
 const modifiers = new Map(Object.entries({
@@ -90,7 +90,7 @@ export function command(line) {
     }
     case 'type': case 'paste':
       return { op, text: text() }
-    case 'expect': case 'find':
+    case 'expect': case 'menu': case 'find':
       if (!text().trim()) invalid()
       return { op, text: text().trim() }
     case 'check': case 'uncheck':

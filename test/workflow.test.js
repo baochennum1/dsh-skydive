@@ -1,0 +1,38 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { compile } from '../src/workflow.js'
+import { run } from '../src/run.js'
+import { fixture } from './fixture.js'
+
+const request = { op: 'apply', app: 'Fixture', mode: 'background' }
+
+test('compile a label workflow without changing user data or allowing extra instructions', () => {
+  const r = compile({ ...request, menu: 'Alpha', path: ['Edit'], fields: [['Name', 'a = b']],
+    enable: ['A'], disable: ['B'], submit: 'Save' })
+  assert.equal(r.plan, 'menu Alpha\nfind Edit\nfill Name = a = b\ncheck A\nuncheck B\nfind Save')
+  const doc = compile({ ...request, replacements: [['A', 'B']] })
+  assert.equal(doc.plan, 'key cmd+a\nreplace-lines [["A","B"]]\nkey cmd+s')
+  for (const item of [{ menu: 'x\nkey cmd+s' }, { fields: [['X', 'y\ninvoke 3']] },
+    { plan: 'key cmd+a' }, { enable: ['A'], disable: ['A'] }, { path: 'bad' },
+    { replacements: [['one', 'two']], submit: 'Save' }]) {
+    assert.throws(() => compile({ ...request, ...item }))
+  }
+})
+
+test('the popup, a dynamic menu and its dialog use only current observations', async () => {
+  const d = fixture()
+  d.tree = '- [1] AXRow "Alpha"\n- [2] AXPopUpButton "Alpha actions"'
+  const call = d.call
+  d.call = async (method, params, signal) => {
+    if (method === 'invoke') {
+      d.tree = { 2: '- [8] AXMenuItem "Edit"', 8: '- [6] AXTextField valueWritable=true "Name" = "Alpha"\n- [7] AXButton "Save"', 7: 'Updated' }[params.elementId]
+    }
+    if (method === 'setValue') d.tree = d.tree.replace('Alpha', params.value)
+    return call(method, params, signal)
+  }
+  const result = await run(compile({ ...request, menu: 'Alpha', path: ['Edit'], fields: [['Name', 'Beta']],
+    submit: 'Save', until: 'Updated' }), d, new AbortController().signal)
+  assert.equal(result.status, 'matched')
+  assert.equal(result.metrics.dispatched, 4)
+  assert.deepEqual(d.calls.filter(c => c.params.snapshotId).map(c => c.params.snapshotId), ['1', '2', '3', '4'])
+})

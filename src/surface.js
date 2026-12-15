@@ -79,6 +79,11 @@ export function resolve(step, view, target, mode) {
   const scope = { appHandle, windowId }
   const drive = mode === 'drive'
   let row, id = step.id
+  if (step.op === 'menu') {
+    const hits = [...view.elements].filter(([, label]) => label && /\] AX(?:PopUp|Menu)Button\b/.test(label) && contains(label, step.text))
+    if (view.incomplete || hits.length !== 1) throw new Error('Expected a single matching popup button')
+    id = hits[0][0]
+  }
   if (step.op === 'find') {
     const hits = [...view.elements].filter(([, label]) => label &&
       !/^\s*-?\s*\[[^\]]+\] AX(?:StaticText|Heading|Group|Window|WebArea)\b/.test(label) && contains(label, step.text))
@@ -99,7 +104,7 @@ export function resolve(step, view, target, mode) {
   const point = { x: step.x, y: step.y, relative: true }
   let method, params
   switch (step.op) {
-    case 'invoke': case 'find':
+    case 'invoke': case 'menu': case 'find':
       method = 'invoke'
       params = element
       break

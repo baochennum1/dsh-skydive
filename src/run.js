@@ -158,9 +158,12 @@ export async function run(args, driver, signal, stats = metrics()) {
       }
       checked = false
       const named = !!step.name
-      if (live && surface.dirty && (named || step.changes || step.op === 'find' || ['key', 'type', 'paste'].includes(step.op))) {
+      if (live && surface.dirty && (named || step.changes || step.op === 'menu' || step.op === 'find' || ['key', 'type', 'paste'].includes(step.op))) {
         await surface.read()
         if (confirmed(surface.view)) return result('matched')
+      }
+      if (live && acted && step.op === 'find' && !contains(surface.view.tree, step.text)) {
+        await surface.poll({ until: step.text, timeout })
       }
       if (live && acted && step.id) {
         if (!independent || mode !== 'background' || used.has(step.id)) return resultAfterRefresh('reobserve')
@@ -183,6 +186,9 @@ export async function run(args, driver, signal, stats = metrics()) {
         step = { op: 'paste', text: edit.text }
       }
       if (named) {
+        if (live && acted && !contains(surface.view.tree, step.name)) {
+          await surface.poll({ until: step.name, timeout })
+        }
         const resolved = locate(step, surface.view)
         if (!resolved) {
           trace.push({ op: step.op, skipped: true })

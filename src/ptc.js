@@ -1,6 +1,7 @@
 // For DSH program presets. Always resolve bindings from the active run_code call.
 import { connect } from './connection.js'
 import { run, validate } from './run.js'
+import { compile } from './workflow.js'
 import { Snapshot } from './snapshot.js'
 
 export function connectFlow(getTools, plan) {
@@ -37,6 +38,7 @@ export function connectFlow(getTools, plan) {
     plan: plan ?? (() => { throw new Error('For model planning use the standard preset or supply a chunk source') }),
   }
   async function flow(args) {
+    args = compile(args)
     validate(args)
     if (args.op === 'history') return { runs: structuredClone(history) }
     if (args.op === 'stop') {
