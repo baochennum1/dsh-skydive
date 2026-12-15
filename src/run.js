@@ -1,0 +1,188 @@
+import { setTimeout as delay } from 'node:timers/promises'
+import { isEnd, limits, parsePlan, shortcut } from './commands.js'
+import { decode } from './stream.js'
+import { contains, publicFrame, resolve, Surface } from './surface.js'
+
+const now = () => performance.now()
+const modes = ['preview', 'guide', 'background', 'drive']
+const operations = ['status', 'apps', 'windows', 'observe', 'watch', 'act', 'task', 'stop', 'history']
+const options = ['op', 'app', 'windowId', 'mode', 'plan', 'goal', 'until', 'frame', 'query', 'vision', 'rounds', 'timeoutMs']
+
+export function validate(args) {
+  if (!args || !operations.includes(args.op) || Object.keys(args).some(k => !options.includes(k))) {
+    throw new Error('Invalid operation or unknown parameter')
+  }
+  for (const key of ['app', 'windowId', 'goal', 'until', 'frame', 'query']) {
+    const value = args[key]
+    if (value !== undefined && (typeof value !== 'string' || !value.trim() || value.length > 2048 || value.includes('\0'))) {
+      throw new Error('Invalid ' + key)
+    }
+  }
+  if (!['status', 'stop', 'history', 'apps'].includes(args.op) && !args.app) throw new Error('An app is required')
+  if (args.mode !== undefined && !modes.includes(args.mode)) throw new Error('Invalid mode')
+  if (args.vision !== undefined && typeof args.vision !== 'boolean') throw new Error('Invalid vision flag')
+  for (const [key, max] of [['rounds', 6], ['timeoutMs', 15000]]) {
+    if (args[key] !== undefined && (!Number.isInteger(args[key]) || args[key] < 1 || args[key] > max)) {
+      throw new Error('Invalid ' + key)
+    }
+  }
+  if ((args.op === 'task') !== (args.goal !== undefined)) throw new Error('Only task requires goal')
+  if ((args.op === 'act') !== (args.plan !== undefined)) throw new Error('Only act requires plan')
+  if (args.op === 'act') parsePlan(args.plan)
+  if ((args.rounds ?? 1) > 1 && (!args.until || args.op !== 'task')) throw new Error('Multiple rounds require a task with until')
+}
+
+export function metrics() {
+  return { calls: 0, reads: 0, unchanged: 0, dispatched: 0, rounds: 0,
+    firstInputMs: null, observeMs: 0, modelWaitMs: 0, approvalMs: 0, inputMs: 0, totalMs: 0 }
+}
+
+export function report(stats) {
+  return Object.fromEntries(Object.entries(stats).map(([k, v]) => [k, v === null ? null : Math.round(v * 100) / 100]))
+}
+
+async function* planSteps(driver, request, signal, stats) {
+  const cancel = new AbortController()
+  const combined = AbortSignal.any([signal, cancel.signal])
+  let started = now()
+  try {
+    const chunks = driver.plan(request, combined)
+    for await (const step of decode(chunks, combined)) {
+      stats.modelWaitMs += now() - started
+      yield step
+      started = now()
+    }
+    stats.modelWaitMs += now() - started
+  } finally {
+    cancel.abort()
+  }
+}
+
+async function openWindow(args, call, caps) {
+  const { appHandle } = await call('getApp', { selector: args.app })
+  if (!appHandle) throw new Error('Application access unavailable')
+  if (args.windowId && args.op !== 'windows') return { appHandle, windowId: args.windowId, caps }
+  const windows = await call('listWindows', { appHandle })
+  const visible = windows.filter(w => w.isOnScreen)
+  if (args.op === 'windows' || visible.length !== 1) return { windows }
+  return { appHandle, windowId: visible[0].windowId, caps }
+}
+
+export async function run(args, driver, signal, stats = metrics()) {
+  const start = now()
+  const trace = []
+  const call = async (method, params = {}) => {
+    signal.throwIfAborted()
+    stats.calls++
+    const result = await driver.call(method, params, signal)
+    signal.throwIfAborted()
+    return result
+  }
+  const approve = async detail => {
+    const before = now()
+    const ok = await driver.approve(detail, signal)
+    stats.approvalMs += now() - before
+    signal.throwIfAborted()
+    if (!ok) throw new Error('Approval denied or unavailable')
+  }
+  const finish = result => {
+    stats.totalMs = now() - start
+    return { ...result, trace, metrics: report(stats) }
+  }
+  validate(args)
+  const caps = await call('getCapabilities')
+  if (args.op === 'status') return finish({ caps, transport: driver.transport })
+  if (caps.sessionLocked !== false) throw new Error('An unlocked desktop is required')
+  if (args.op === 'apps') return finish({ apps: args.query
+    ? await call('findApps', { query: args.query }) : await call('listApps') })
+  const target = await openWindow(args, call, caps)
+  if (target.windows) return finish({ windows: target.windows, status: args.op === 'windows' ? 'listed' : 'select-window' })
+  const { windowId } = target
+  const surface = new Surface(call, target, signal, stats, args.vision)
+  const result = (status, prior) => finish({ status, windowId, ...publicFrame(surface.view, args.query, prior) })
+  const timeout = args.timeoutMs ?? (args.op === 'watch' ? 3000 : 800)
+
+  if (args.op === 'watch') {
+    const frame = args.frame ?? (args.until ? undefined : (await surface.read()).frame)
+    const found = await surface.poll({ until: args.until, frame, timeout })
+    return result(found ? 'matched' : 'timeout', frame)
+  }
+  const initial = await surface.read()
+  if (args.op === 'observe') return result('observed', args.frame)
+  if (args.frame && args.frame !== initial.frame) return result('stale')
+  const mode = args.mode ?? 'preview'
+  const live = mode === 'background' || mode === 'drive'
+  const instant = args.op === 'task' && shortcut(args.goal)
+  const steps = args.op === 'act' ? parsePlan(args.plan) : instant ? [instant] : null
+  if (args.until && contains(initial.tree, args.until)) return result('matched')
+  if (!steps && live) {
+    await approve({ app: args.app, windowId, mode, goal: args.goal, rounds: args.rounds ?? 1 })
+    await surface.verifyUnchanged()
+  }
+  const seen = new Set()
+  for (let round = 0; round < (args.rounds ?? 1); round++) {
+    const before = surface.view.frame
+    if (seen.has(before)) return result('no-progress')
+    seen.add(before)
+    stats.rounds++
+    const source = steps ?? planSteps(driver, {
+      goal: args.goal, until: args.until, observation: publicFrame(surface.view),
+      previous: trace.map(t => t.op),
+    }, signal, stats)
+    let end, checked = false
+    for await (const step of source) {
+      signal.throwIfAborted()
+      if (isEnd(step)) { end = step.op; break }
+      if (trace.length >= limits.lines) throw new Error('Command budget exhausted')
+      if (step.op === 'wait' || step.op === 'expect') {
+        if (live && step.op === 'wait') await delay(step.ms, undefined, { signal })
+        if (live && step.op === 'expect') {
+          if (!await surface.poll({ until: step.text, timeout })) return result('expectation-failed')
+          checked = true
+        }
+        trace.push({ op: step.op })
+        continue
+      }
+      checked = false
+      // A new numeric ID after an input can silently name a different control.
+      if (live && surface.dirty && step.id) return resultAfterRefresh('reobserve')
+      if (live && surface.dirty && (step.op === 'find' || ['key', 'type', 'paste'].includes(step.op))) {
+        await surface.read()
+      }
+      if (live && now() - surface.view.at > 2500) await surface.verifyUnchanged()
+      let action = resolve(step, surface.view, target, mode)
+      if (!live) {
+        trace.push({ op: step.op, preview: step, approval: action.approval, label: action.label })
+        continue
+      }
+      if (action.approval) {
+        if (surface.dirty) return resultAfterRefresh('reobserve')
+        await approve({ app: args.app, windowId, mode, step, label: action.label })
+        await surface.verifyUnchanged()
+        action = resolve(step, surface.view, target, mode)
+      }
+      const sent = now()
+      stats.firstInputMs ??= sent - start
+      const { method, params } = action.op
+      const response = await call(method, params)
+      stats.inputMs += now() - sent
+      if (response?.dispatched !== true) throw new Error('Input was not dispatched')
+      stats.dispatched++
+      surface.dirty = true
+      trace.push({ op: step.op, ms: Math.round((now() - sent) * 100) / 100 })
+    }
+    if (!live) return result(mode)
+    if (args.until) {
+      if (await surface.poll({ until: args.until, timeout })) return result('matched')
+      if (steps || end === 'done') return result('unverified')
+    } else {
+      return resultAfterRefresh(checked ? 'matched' : stats.dispatched ? 'dispatched' : 'unverified')
+    }
+  }
+  return result('unverified')
+
+  async function resultAfterRefresh(status) {
+    if (surface.dirty) await surface.read()
+    return result(status)
+  }
+}

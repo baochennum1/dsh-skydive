@@ -1,0 +1,129 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { run } from '../src/run.js'
+import { fixture, output, finish } from './fixture.js'
+
+const execute = (driver, args, signal = new AbortController().signal) =>
+  run({ op: 'act', mode: 'background', app: 'Fixture', timeoutMs: 2, ...args }, driver, signal)
+const inputs = d => d.calls.filter(c => d.caps.methods.includes(c.method))
+
+test('preview and guide emit steps without input, wait or approval', async () => {
+  for (const mode of [undefined, 'guide']) {
+    const d = fixture()
+    const result = await execute(d, { plan: 'find Increment\nclick 14 24\nwait 2000', mode })
+    assert.equal(result.status, mode ?? 'preview')
+    assert.equal(result.trace[1].approval, true)
+    assert.equal(result.windowId, 'main')
+    assert.deepEqual(inputs(d), [])
+    assert.deepEqual(d.approvals, [])
+  }
+})
+
+test('validate full static batch before any host call', async () => {
+  const d = fixture()
+  await assert.rejects(execute(d, { plan: 'invoke 1\nunsupported' }))
+  await assert.rejects(execute(d, { plan: 'invoke 1', mode: null }))
+  await assert.rejects(execute(d, { plan: 'invoke 1', rounds: 7 }))
+  assert.equal(d.calls.length, 0)
+})
+
+test('multiple visible windows, unknown lock and mismatched frame block inputs', async () => {
+  const d = fixture()
+  d.windows.push({ windowId: 'other', isOnScreen: true })
+  assert.equal((await execute(d, { plan: 'invoke 1' })).status, 'select-window')
+  assert.equal((await execute(d, { plan: 'invoke 1', frame: 'stale', windowId: 'main' })).status, 'stale')
+  d.caps.sessionLocked = null
+  await assert.rejects(execute(d, { plan: 'invoke 1' }), /unlocked/)
+  assert.deepEqual(inputs(d), [])
+})
+
+test('fresh state verifies inputs, avoids replay on a satisfied condition and masks secure fields', async () => {
+  const d = fixture()
+  d.tree += '\n- [4] AXSecureTextField "hidden"'
+  const args = { plan: 'find Increment', until: 'Count 1' }
+  const result = await execute(d, args)
+  assert.equal(result.status, 'matched')
+  assert.ok(!result.tree.includes('hidden'))
+  assert.equal(result.metrics.reads, 2)
+  assert.equal((await execute(d, args)).metrics.dispatched, 0)
+  assert.equal(inputs(d).length, 1)
+  assert.equal(inputs(d)[0].params.snapshotId, '1')
+})
+
+test('never reuse IDs after input and validate an expectation before proceeding', async () => {
+  const d = fixture()
+  assert.equal((await execute(d, { plan: 'invoke 1\ninvoke 1' })).status, 'reobserve')
+  assert.equal((await execute(d, { plan: 'expect missing\nfind Increment' })).status, 'expectation-failed')
+  assert.equal(inputs(d).length, 1)
+})
+
+test('fresh authorization binds the reviewed target, denial and screen drift stop dispatch', async () => {
+  const d = fixture()
+  await execute(d, { plan: 'invoke 2' })
+  assert.equal(d.approvals.length, 1)
+  assert.equal(inputs(d)[0].params.snapshotId, '2')
+  d.approve = async () => false
+  await assert.rejects(execute(d, { plan: 'click 5 10' }), /denied/)
+  d.approve = async () => { d.tree += 'edited'; return true }
+  await assert.rejects(execute(d, { plan: 'key enter' }), /changed/)
+  assert.equal(inputs(d).length, 1)
+})
+
+test('keyboard respects scope, secure focus and host input preferences', async () => {
+  const d = fixture()
+  await execute(d, { plan: 'type ABC' })
+  assert.deepEqual(inputs(d)[0].params, { appHandle: 'app', text: 'ABC' })
+  d.focused = 'other'
+  await assert.rejects(execute(d, { plan: 'type hi' }), /focused/)
+  d.tree += '\n- [9] AXSecureTextField focused'
+  await assert.rejects(execute(d, { plan: 'paste hi' }), /Secure/)
+  await assert.rejects(execute(d, { mode: 'drive', plan: 'move 100 100' }), /disabled/)
+  assert.equal(inputs(d).length, 1)
+})
+
+test('frame suppression survives new snapshot IDs and returns only matching rows', async () => {
+  const d = fixture()
+  const args = { op: 'observe', query: 'Increment', vision: true }
+  const r = await execute(d, args)
+  assert.ok(r.image)
+  assert.equal(r.tree, '- [1] AXButton "Increment"')
+  const unchanged = await execute(d, { op: 'watch', vision: true, frame: r.frame })
+  assert.equal(unchanged.status, 'timeout')
+  assert.equal(unchanged.tree, undefined)
+  assert.equal(unchanged.image, undefined)
+  d.tree += 'Changed'
+  assert.equal((await execute(d, { ...args, frame: r.frame })).changed, true)
+})
+
+test('instant instructions avoid inference and map scroll signs', async () => {
+  const d = fixture()
+  const r = await execute(d, { op: 'task', goal: '向下滚动3行' })
+  assert.equal(r.status, 'dispatched')
+  assert.equal(inputs(d)[0].params.deltaLinesY, -3)
+})
+
+test('run streams before end, observes effects and stops on no progress', async () => {
+  const d = fixture()
+  d.plan = async function* () {
+    yield output('find Increment\n')
+    assert.equal(inputs(d).length, 1)
+    yield finish
+  }
+  const args = { op: 'task', goal: 'increase', rounds: 3, until: 'Count 1' }
+  assert.equal((await execute(d, args)).status, 'matched')
+  d.plan = async function* () { yield output('scroll up 2\nrefresh\n') }
+  assert.equal((await execute(d, { ...args, until: 'absent' })).status, 'no-progress')
+  assert.equal(inputs(d).length, 2)
+})
+
+test('cancellation during waits, disconnected stream and ambiguous matches never retry', async () => {
+  const d = fixture()
+  const ctl = new AbortController()
+  setTimeout(() => ctl.abort(), 8)
+  await assert.rejects(execute(d, { plan: 'wait 500\ninvoke 1' }, ctl.signal), { name: 'AbortError' })
+  d.plan = async function* () { yield output('find Increment\ninvoke 1') }
+  await assert.rejects(execute(d, { op: 'task', goal: 'increase' }), /disconnected/)
+  d.tree += '\n- [4] AXButton "Increment"'
+  await assert.rejects(execute(d, { plan: 'find Increment' }), /unambiguous/)
+  assert.equal(inputs(d).length, 1)
+})
