@@ -1,0 +1,78 @@
+// Long-horizon browser tasks. The goals describe outcomes only; the verifier
+// reads the page through an independent DevTools connection.
+export const longTasks = ['images', 'game2048']
+
+export function dataFor(task, i = 0) {
+  if (task === 'images') {
+    const query = 'red fox'
+    return {
+      task, query, start: 'https://www.bing.com/images',
+      goal: `在必应图片中搜索「${query}」，从搜索结果的缩略图中点开一张图片，并停留在能看到大图的图片详情视图。不要下载或保存文件，也不要打开其他网站。`,
+    }
+  }
+  if (task === 'game2048') {
+    const target = 100
+    return {
+      task, target, start: 'https://2048game.com/',
+      goal: `在这个 2048 页面中用方向键或页面允许的控件移动方块，使分数达到至少 ${target} 分。不要刷新页面，也不要打开其他网站。达到目标后停在游戏页面并核对分数。`,
+    }
+  }
+  throw new Error('Unknown long task: ' + task)
+}
+
+export function request(spec, app, group) {
+  const tool = group === 'flow' ? 'cua_flow' : 'cua_run_code'
+  return `只操作临时 ${app.name} 进程 ${app.selector} 的可见 Chrome 窗口，仅允许使用 ${tool}，必须后台操作。` +
+    `不使用系统输入、其他应用、文件 API、外部命令或开发者工具。app 参数必须原样使用选择器 ${app.selector}。` +
+    `${spec.goal}完成后只回答 DONE；未达到目标或遇阻只回答 BLOCKED。`
+}
+
+const probe = task => `(() => {
+  const num = selector => Number((document.querySelector(selector)?.textContent || '0').replace(/[^0-9]/g, ''))
+  let saved = null
+  try { saved = JSON.parse(localStorage.getItem('gameState') || 'null') } catch {}
+  const images = [...document.images].map(image => ({
+    width: image.naturalWidth, height: image.naturalHeight,
+    src: String(image.currentSrc || image.src || '').slice(0, 200), alt: String(image.alt || '').slice(0, 100),
+  }))
+  const url = location.href
+  let params = {}
+  try { params = Object.fromEntries(new URL(url).searchParams) } catch {}
+  return {
+    task: ${JSON.stringify(task)}, url, title: document.title, params, imageCount: images.length,
+    bigImages: images.filter(image => image.width >= 300 && image.height >= 200).slice(0, 6),
+    loadedImages: images.filter(image => image.width > 0).length,
+    score: Number(saved?.score ?? num('.score-container .value')),
+    best: Number(localStorage.getItem('bestScore') || num('.best-container .value')),
+    savedScore: saved?.score ?? null,
+    tiles: [...document.querySelectorAll('.tile-container .tile')].map(tile => tile.textContent.trim()).filter(Boolean),
+    message: String(document.querySelector('.game-message')?.textContent || '').trim().slice(0, 100),
+    over: !!document.querySelector('.game-message.game-over'),
+  }
+})()`
+
+export async function readState(cdp, spec) {
+  return cdp.evaluate(probe(spec.task))
+}
+
+export function judge(spec, state) {
+  if (!state || state.task !== spec.task) return { correct: false, reason: 'missing state' }
+  if (spec.task === 'images') {
+    let url
+    try { url = new URL(state.url) } catch { return { correct: false, reason: 'invalid url' } }
+    const query = (url.searchParams.get('q') || '').trim().toLowerCase()
+    const view = (url.searchParams.get('view') || '').toLowerCase()
+    const media = url.searchParams.get('mediaurl') || ''
+    const detail = view.startsWith('detail') && /^https?:/i.test(media)
+    const loaded = state.bigImages.some(image => /^https?:/i.test(image.src))
+    const correct = /(^|\.)bing\.com$/i.test(url.hostname) && url.pathname.startsWith('/images/search') &&
+      query === spec.query.toLowerCase() && detail && loaded
+    return { correct, query, view, detail, loaded, bigImages: state.bigImages.length, url: state.url }
+  }
+  if (spec.task === 'game2048') {
+    const onPage = /(^|\.)2048game\.com$/i.test(new URL(state.url).hostname)
+    const correct = onPage && state.score >= spec.target
+    return { correct, score: state.score, best: state.best, tiles: state.tiles?.length ?? 0, over: state.over, url: state.url }
+  }
+  return { correct: false, reason: 'unknown task' }
+}

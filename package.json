@@ -11,7 +11,8 @@
     "bench:macos": "bash bench/macos.sh",
     "bench:online": "bash bench/online/run.sh",
     "bench:voice": "bash bench/voice/run.sh",
-    "bench:apps": "bash bench/apps/run.sh"
+    "bench:apps": "bash bench/apps/run.sh",
+    "bench:long": "bash bench/long/run.sh"
   },
   "main": "./src/plugin.js",
   "exports": {

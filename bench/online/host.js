@@ -23,7 +23,7 @@ export function apply(ctx) {
   const route = ctx.agentDefaultModel.currentSelection()
   assert.equal(route.provider, 'deepseek-official')
   const suite = process.env.FLOW_SUITE ?? 'stream'
-  assert.ok(Object.hasOwn(suites, suite) && suite !== 'apps')
+  assert.ok(['stream', 'mixed', 'release'].includes(suite))
   const repetitions = Number(process.env.FLOW_TRIALS ?? 3)
   assert.ok(Number.isInteger(repetitions) && repetitions >= 1 && repetitions <= 5)
   let current
