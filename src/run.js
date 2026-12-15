@@ -33,7 +33,7 @@ function submits(steps) {
 
 export function validate(args) {
   if (!args || !operations.includes(args.op) || Object.keys(args).some(k => !options.includes(k))) {
-    throw new Error('Invalid operation or unknown parameter')
+    throw new Error('Invalid operation or unknown parameter. Use op=status|apps|windows|observe|watch|act|apply|task|history|stop')
   }
   for (const key of ['app', 'windowId', 'goal', 'until', 'frame', 'query']) {
     const value = args[key]
