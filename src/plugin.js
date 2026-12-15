@@ -21,10 +21,10 @@ const parameters = {
       description: 'Preview by default. Background sends app input. Drive requests DSH system input where supported.' },
     ...workflowOptions,
     plan: string('Only for act. Omit for task. ' + grammar),
-    goal: string('task only. Natural language goal, sent with the selected window to the configured DSH model.'),
-    until: string('Use independent receipt text. Avoid text echoed in a field. Skip input if already present.'),
+    goal: string('task only. Send the whole goal with the selected window to the configured planner; it streams exact-label steps and may continue across screens.'),
+    until: string('Optional short literal receipt that appears only after success and is absent at the start. Never use already visible text, a field echo or a sentence. Omit when no independent receipt is known.'),
     timeoutMs: { type: 'integer', description: 'Per observation wait, 1..15000 ms.' },
-    rounds: { type: 'integer', description: 'Planner bursts, 1..6. Multiple require until.' },
+    rounds: { type: 'integer', description: 'task planner bursts, 1..12, default 3. refresh continues after a changed frame; until is optional.' },
     reuseMs: { type: 'integer', description: 'Opt in to one recent AX frame for a single find/invoke. Requires matching frame and windowId, max 500 ms.' },
     screenOnly: { type: 'boolean', description: 'Screenshot without reading AX. For canvas observation, pointer input and frame change detection only.' },
     vision: { type: 'boolean', description: 'Include a DSH window screenshot. Off by default.' },
@@ -68,7 +68,7 @@ export function apply(ctx, config = {}) {
   })
   ctx.tools.register({
     name: 'cua_flow', parameters: schema, output: { schema: {}, render },
-    description: 'Operate one window. For settings, forms or plain-text line edits use one apply with app, mode=background and structured labels (menu, path, fields, enable, disable, submit), or replacements alone for select-all, edit and save on Mac. If any value, label or result depends on reading the screen, start with task and describe the entire goal. Never guess labels or translate them. Prefer invoke over click. Combine known field edits and the final button. Only for fully known labels and values use ONE call {"op":"act","app":"…","mode":"background","plan":"fill Name = Sam\\ncheck Alerts\\nfind Apply","until":"visible success text"}. Include the final button. For all dynamic tasks use ONE call {"op":"task","app":"…","mode":"background","goal":"…","until":"visible success text","rounds":4}. Never combine goal and plan. Read the returned tree. Never repeat a completed action.',
+    description: 'Operate one window in the background. Prefer ONE call that completes the request. If the request already states every exact control label and value and no value must be read from the window, use apply once with app, mode=background and menu/path/fields/enable/disable/submit, or replacements alone for a plain-text document. Never guess or translate a label. If any label, value or result must be read from the window, or the work spans screens, call task ONCE with the whole goal and rounds:4 (up to 12 for long work); do not observe first and do not split it into observe/act calls. task streams exact-label steps (fill, check, uncheck, find, menu), can select all and replace plain-text paragraph lines, and continues after refresh. For a fully known step list use ONE act, e.g. {"op":"act","app":"…","mode":"background","plan":"fill Name = Sam\\ncheck Alerts\\nfind Apply"}; include the final button. Never combine goal and plan. Pass the app selector exactly as provided (do not replace a numeric process selector with an app name), and reuse the windowId returned by the tool. Use until only for a short literal receipt that appears only after success and is absent at the start; otherwise omit it. Read the returned tree; never repeat a completed action or submit twice.',
     async execute(args, exec) {
       const { agent } = exec
       if (!agent || exec.host) throw new Error('A local DSH agent is required')

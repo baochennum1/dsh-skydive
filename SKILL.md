@@ -7,7 +7,8 @@ current accessibility rows and a frame. Use `query` to narrow output or explicit
 
 Prefer one `apply` for known changes. Use an optional `menu` item hint, an ordered `path` of
 control labels, `fields` as [name, value] pairs, `enable` and `disable` checkbox name lists,
-and an optional `submit` label. Use the returned tree as evidence.
+and an optional `submit` label. Use it only when the request already gives every exact label and
+value and nothing must be read from the window. Use the returned tree as evidence.
 For example, `{"op":"apply","app":"Example","mode":"background","path":["Settings"],"enable":["Alerts"],"query":"AXCheckBox"}`.
 For authorized macOS plain-text document edits, use only `replacements` with [old line, new line]
 pairs to select all, preserve other lines, verify and save. Check the correct document first.
@@ -26,14 +27,19 @@ on fully selected paragraphs to retain all other lines and verify changes before
 Never replace a selection containing hidden, formatted or ambiguous content. Use `paste-json`
 for explicitly requested multiline plain text. Check for unintended changes and verify saved state.
 
-Use `task` with a goal and no plan for adaptive work. Give a narrow goal and an independent visible success
-condition in `until`. Start with one burst. Allow more rounds only if the condition is
-reliable. The tool can dispatch before generation finishes. Stop on a refusal, ambiguous
-state, user takeover or uncertain side effect. Never enter secrets or automate payments,
-deletion, sharing or sending without explicit user authorization. Never replay uncertain input.
+Use `task` with a goal and no plan whenever a label, value or result must be read from the window, or
+the work spans screens. Pass the whole goal in ONE call instead of observing first or splitting it into
+observe/act calls; its planner streams exact-label steps and paragraph replacement across fresh reads.
+`rounds` defaults to 3 and accepts up to 12; `refresh` continues after the window changes. Pass `until`
+only for a short literal receipt that appears only after success and is absent at the start. Omit it
+when no independent receipt is known; never pass a sentence or an already visible label. Stop on a
+refusal, ambiguous state, user takeover or uncertain side effect. Never enter secrets or automate
+payments, deletion, sharing or sending without explicit user authorization. Never replay uncertain input.
 
 Read the final frame to verify the requested effect. A dispatch acknowledgement alone
 does not establish success. Use `watch` with `frame` or `until` to wait for a transition.
+Pass the app selector exactly as given; never replace a numeric process selector with an app name.
+For long pages, `query` can narrow the tree returned to the planner and to you.
 On stale state, inspect again. On value-mismatch or repeat-blocked, check the latest tree and avoid a second submission. Use `history` for timing and the DSH stop control to cancel.
 
 Use `voice` only if explicitly requested by the user and listed in the tool schema.

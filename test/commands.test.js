@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parsePlan, command, shortcut } from '../src/commands.js'
+import { parsePlan, command, shortcut, grammar } from '../src/commands.js'
 import { decode } from '../src/stream.js'
 
 const delta = text => ({ type: 'text-delta', index: 1, text })
@@ -65,4 +65,13 @@ test('block-only adapters and cancellation between rows', async () => {
   await it.next()
   ctl.abort()
   await assert.rejects(it.next(), { name: 'AbortError' })
+})
+
+test('the streamed planner grammar exposes exact labels and paragraph replacement', () => {
+  for (const part of ['fill FIELD_LABEL = VALUE', 'check CHECKBOX_LABEL', 'uncheck CHECKBOX_LABEL',
+    'find UNIQUE_LABEL', 'menu UNIQUE_ITEM_NAME', 'replace-lines', 'refresh', 'done']) {
+    assert.ok(grammar.includes(part), part)
+  }
+  assert.equal(parsePlan('fill Title = Blue\ncheck Sound\nfind Save\ndone').length, 4)
+  assert.equal(parsePlan('key cmd+a\nreplace-lines [["Old","New"]]\nkey cmd+s').length, 3)
 })
