@@ -118,6 +118,12 @@ AppKit 测试窗口独立记录表单值、开关、选中的条目、提交次�
 
 全样本插件组总耗时 P90 为 38982 ms，内置组为 124665 ms；外层工具调用中位数 9.5 对 22 次，模型请求中位数 12 对 24 次。插件组实际请求的 op 共 `observe` 22 次、`act` 22 次、`task` 5 次、`watch` 4 次、`help` 1 次；规划请求计数中位数 1、P90 为 2。2048 的两对插件分别用 38.98 s 和 16.63 s，内置分别用 53.24 s 和 124.67 s；图片搜索两边都在 15–20 s。全样本误报和多余操作为 0。首动作和整轮中位数都只来自 2 轮、单机、单一模型，真实网站还会变化；图片验收只核对搜索与详情态，不核对图像语义，2048 仅要求达到 100 分。因此这一批只能说明长程真实网页任务可以完成并值得继续扩大样本，不能据此证明普遍提速。2048 用的是可由控件树读取的 DOM 棋盘；画布游戏尚未验证 `vision` 路径。原始逐次记录见 `bench/long/result.json`。
 
+### 2048 10000 分长局探索
+
+默认 `long` 套件仍是图片搜索和 2048 的 100 分短局。另加了可选压力任务 `game2048long`（`FLOW_ONLY=game2048long`，不在默认套件里）：同一 2048game.com 页面，要求单局至少 10000 分；目标文字附带简单策略（最大方块保持在角落、以左/下为主、尽量不按上、一次观察后约 12 步再观察），建议使用 `FLOW_GROUP=flow FLOW_TIMEOUT=1800000 FLOW_TOOLS=1500 FLOW_MODELS=1500`。验收读取 `gameState.score` 与 `bestScore` 的较大值。`gameState` 在游戏结束时会被站点从 localStorage 清除，DOM 兜底只取第一个整数，避免把分数与 `+增量` 动画文本拼成更大的数。`FLOW_GROUP` 只跑一臂，`report.js` 会按 ROUTE 中的 `tasks`/`groups` 校验，聚焦运行也能生成完整报告。
+
+本轮做了 5 次插件组长局探索（未纳入 `bench/long/result.json`，原始日志在已忽略的 `.local/`）：时长约 5.3、2.3、2.5、10.8、4.0 分钟，页面 `bestScore` 峰值分别约为 1924、4、420、3196、1536 分。最长的一次在约 10.8 分钟内多次 Game Over 后 Try again，最高 3196 分；有一次 135 秒的完整 trial 记录为 93 次工具调用、101 次模型请求，最终分数 4，`end=completed`、`claimed=false`。**没有一次达到 10000 分**，当前模型和交互策略不能完成这个长局；这是游戏策略和长上下文稳定性问题，不是 100 分任务验收或超时的问题。内置组的 10000 分长局未跑。
+
 ## 单步执行开销
 
 在独立计数器窗口上对比内置手写程序与插件。每轮开始前都有当前观察，计时起点为工具调用，终点为读回正确的新计数。每轮必须恰好有一次原生 invoke 提交。新读组在计时内重新定位，复用组使用计时前的观察。插件复用组显式传入 `reuseMs: 500`、窗口 ID 和帧，且断言复用命中。默认程序通道的单步后台 `find` 和 `invoke` 合并执行仍检查锁屏和授权。审批或界面状态不明确时不会省略重新观察。其他模式没有这个合并保证。
@@ -185,6 +191,15 @@ node bench/online/report.js < long.log > bench/long/result.json
 ```
 
 长程测试每次默认最多 180 秒、80 次外层工具调用和 120 次模型请求，可用 `FLOW_TIMEOUT`、`FLOW_TOOLS`、`FLOW_MODELS` 调整。独立验收使用只读 DevTools 连接检查页面 URL、已加载图片和 `localStorage.gameState.score`，不读模型对话，也不使用工具返回的成功文字。
+
+10000 分长局是可选聚焦任务，建议单独运行：
+
+```sh
+FLOW_ONLY=game2048long FLOW_GROUP=flow FLOW_TRIALS=1 FLOW_TIMEOUT=1800000 FLOW_TOOLS=1500 FLOW_MODELS=1500 npm run bench:long > long-10k.log
+node bench/online/report.js < long-10k.log > long-10k.json
+```
+
+`FLOW_GROUP=flow` 或 `FLOW_GROUP=builtin` 只跑一臂；`FLOW_ONLY` 只跑一个任务。`report.js` 现在从 ROUTE 的 `tasks`/`groups` 读取边界，并用 `bench/online/report.js` 同样校验样本完整性。
 
 合成窗口测试和真实应用测试都会消耗模型额度。需要可用的 DSH 官方模型凭证。脚本建立临时 DSH_HOME，由 DSH 自带的凭证服务读取既有配置。测试的模型会看见合成窗口内容和临时应用路径。合成窗口每次限制 60 秒、8 次外层工具调用和 14 次模型请求，超限会取消。使用空的只读工作目录，不修改用户的 DSH 配置。下列命令运行 48 次真实任务。建议先将 `FLOW_TRIALS` 设为 1。可选 `stream` 和 `mixed` 分别对应之前的两套四任务配置。
 
