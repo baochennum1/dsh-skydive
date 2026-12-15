@@ -49,8 +49,8 @@ export async function voiceSession(args, driver, signal, stats, open = openPanel
   child.stdin.on('error', stop)
   const write = packet => child.stdin.write(JSON.stringify(packet) + '\n')
   async function execute(goal, until) {
-    const task = { op: 'task', app, windowId, mode, goal,
-      ...(until ? { until, rounds: 4 } : {}) }
+    const task = { op: 'task', app, windowId, mode, goal, rounds: 4,
+      ...(until ? { until } : {}) }
     validate(task)
     const current = metrics()
     const offset = performance.now() - started

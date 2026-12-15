@@ -190,3 +190,66 @@ test('cancellation after a dispatched edit never sends the queued submit or defe
   await assert.rejects(execute(c, { plan: 'invoke 1\nwait 500\ninvoke 2' }, ctlC.signal), { name: 'AbortError' })
   assert.deepEqual(inputs(c).map(c => c.method + ':' + c.params.elementId), ['invoke:1'])
 })
+
+test('task rounds continue across refresh without until and default to three bursts', async () => {
+  const d = fixture()
+  let planned = 0
+  d.plan = async function* () { planned++; yield output('find Increment\nrefresh\n'); yield finish }
+  const r = await execute(d, { op: 'task', goal: 'increase repeatedly', until: undefined, timeoutMs: 1 })
+  assert.equal(r.metrics.rounds, 3)
+  assert.equal(planned, 3)
+  assert.equal(inputs(d).length, 3)
+  assert.equal(r.status, 'dispatched')
+  await assert.rejects(execute(d, { op: 'task', goal: 'x', until: undefined, rounds: 13 }), /rounds/)
+  await assert.rejects(execute(d, { plan: 'invoke 1', rounds: 3 }), /Multiple rounds/)
+  assert.equal((await execute(d, { op: 'task', goal: 'increase', until: undefined, rounds: 12, timeoutMs: 1 })).status, 'dispatched')
+})
+
+test('a planner task never treats already visible until text as completion before planning', async () => {
+  const d = fixture()
+  d.tree += '\nReady'
+  let planned = 0
+  d.plan = async function* () { planned++; yield output('done\n'); yield finish }
+  const r = await execute(d, { op: 'task', goal: 'check until', until: 'Ready', timeoutMs: 1 })
+  assert.equal(planned, 1)
+  assert.equal(r.metrics.rounds, 1)
+  assert.equal(r.status, 'matched')
+  assert.equal(inputs(d).length, 0)
+})
+
+test('refresh continues when a slow transition lands instead of waiting the full receipt timeout', async () => {
+  const d = fixture()
+  d.tree = '- [1] AXButton "Increment"\nCount 0'
+  const base = d.call
+  let planned = 0
+  d.call = async (method, params, signal) => {
+    if (method === 'invoke') {
+      setTimeout(() => { d.tree += planned === 1 ? '\nOptions' : '\nSaved' }, planned === 1 ? 40 : 20)
+      return { dispatched: true }
+    }
+    return base(method, params, signal)
+  }
+  d.plan = async function* () {
+    planned++
+    yield output(planned === 1 ? 'find Increment\nrefresh\n' : 'find Increment\ndone\n')
+    yield finish
+  }
+  const started = performance.now()
+  const r = await execute(d, { op: 'task', goal: 'two steps', until: 'Saved', timeoutMs: 1000 })
+  const elapsed = performance.now() - started
+  assert.equal(r.status, 'matched')
+  assert.equal(planned, 2)
+  assert.ok(elapsed < 600, 'refresh waited for the full receipt timeout: ' + elapsed)
+})
+
+test('task query narrows the planner observation while execution still uses the full tree', async () => {
+  const d = fixture()
+  d.tree = '- [1] AXButton "Increment"\n- [2] AXButton "Other"\nCount 0'
+  let seen
+  d.plan = async function* (request) { seen = request.observation.tree; yield output('find Increment\ndone\n'); yield finish }
+  const r = await execute(d, { op: 'task', goal: 'increase', until: 'Count 1', query: 'Increment|Count' })
+  assert.match(seen, /Increment/)
+  assert.doesNotMatch(seen, /Other/)
+  assert.equal(r.status, 'matched')
+  assert.equal(inputs(d).length, 1)
+})

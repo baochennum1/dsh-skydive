@@ -48,7 +48,7 @@ export function compile(args) {
   for (const label of list(disable)) lines.push('uncheck ' + unique(label))
   if (submit !== undefined) lines.push('find ' + clean(submit))
   if (replacements !== undefined) {
-    if (lines.length || base.until !== undefined) throw new Error('Document replacement must be the only workflow')
+    if (lines.length) throw new Error('Document replacement must be the only workflow')
     lines.push('key cmd+a', 'replace-lines ' + JSON.stringify(entries(replacements)), 'key cmd+s')
   }
   return { ...base, op: 'act', plan: lines.join('\n') }

@@ -46,7 +46,7 @@ export function validate(args) {
   if (args.vision !== undefined && typeof args.vision !== 'boolean') throw new Error('Invalid vision flag')
   if (args.screenOnly !== undefined && typeof args.screenOnly !== 'boolean') throw new Error('Invalid screenOnly flag')
   if (args.screenOnly && (args.until || args.query)) throw new Error('Screen-only observations cannot match AX text')
-  for (const [key, max] of [['reuseMs', 500], ['rounds', 6], ['timeoutMs', 15000]]) {
+  for (const [key, max] of [['reuseMs', 500], ['rounds', 12], ['timeoutMs', 15000]]) {
     if (args[key] !== undefined && (!Number.isInteger(args[key]) || args[key] < 1 || args[key] > max)) {
       throw new Error('Expected ' + key + ' in 1..' + max)
     }
@@ -54,7 +54,7 @@ export function validate(args) {
   if ((args.op === 'task') !== (args.goal !== undefined)) throw new Error('Only task requires goal')
   if ((args.op === 'act') !== (args.plan !== undefined)) throw new Error('act requires plan. For task omit plan and use goal.')
   if (args.op === 'act') parsePlan(args.plan)
-  if ((args.rounds ?? 1) > 1 && (!args.until || args.op !== 'task')) throw new Error('Multiple rounds require a task with until')
+  if ((args.rounds ?? 1) > 1 && args.op !== 'task') throw new Error('Multiple rounds require a task')
 }
 
 export function metrics() {
@@ -133,9 +133,11 @@ export async function run(args, driver, signal, stats = metrics()) {
   const instant = args.op === 'task' && shortcut(args.goal)
   const form = args.op === 'task' && !instant && formGoal(args.goal)
   const steps = args.op === 'act' ? parsePlan(args.plan) : instant ? [instant] : form || null
+  const planner = args.op === 'task' && !steps
+  const maxRounds = args.rounds ?? (planner ? 3 : 1)
   // Authorize the scope first. Capture after any interaction with the approval UI.
   if (args.op === 'task' && !instant && live) {
-    await approve({ app: args.app, windowId, mode, goal: args.goal, rounds: args.rounds ?? 1 })
+    await approve({ app: args.app, windowId, mode, goal: args.goal, rounds: maxRounds })
   }
   surface.view = driver.snapshot?.take(target, args, steps)
   if (surface.view) stats.reused++
@@ -147,13 +149,15 @@ export async function run(args, driver, signal, stats = metrics()) {
   const confirmed = view => args.until && contains(view.tree, args.until) &&
     view.tree.split('\n').some(row => !/\bAX(?:TextField|TextArea|ComboBox)\b/.test(row) && contains(row, args.until))
   const submission = Boolean(form) || submits(steps)
-  if (args.until && (submission ? confirmed(initial) : contains(initial.tree, args.until))) return result('matched')
+  // A planner task may mention a label that is already visible; let the planner
+  // confirm the goal instead of treating that label as proof of completion.
+  if (args.until && !planner && (submission ? confirmed(initial) : contains(initial.tree, args.until))) return result('matched')
   if (form) {
     for (const step of form) locate(step, initial)
     stats.localForm = 1
   }
   const seen = new Set()
-  for (let round = 0; round < (args.rounds ?? 1); round++) {
+  for (let round = 0; round < maxRounds; round++) {
     const original = surface.view
     const before = original.frame
     const used = new Set()
@@ -161,7 +165,7 @@ export async function run(args, driver, signal, stats = metrics()) {
     seen.add(before)
     stats.rounds++
     const source = steps ?? planSteps(driver, {
-      goal: args.goal, until: args.until, observation: publicFrame(surface.view),
+      goal: args.goal, until: args.until, observation: publicFrame(surface.view, args.query),
       previous: trace.map(t => t.op),
     }, signal, stats)
     let end, checked = false, acted = false, independent = true
@@ -270,10 +274,19 @@ export async function run(args, driver, signal, stats = metrics()) {
       }
     }
     if (!live) return result(mode)
+    if (!steps && end === 'refresh' && round + 1 < maxRounds) {
+      // A refresh means the planner needs a new tree. Wait briefly for the frame
+      // to change, then plan again instead of burning the full receipt timeout.
+      if (surface.view.frame === before) {
+        await surface.poll({ frame: before, timeout: Math.min(timeout, 500) })
+      }
+      if (surface.view.frame !== before) {
+        if (args.until && confirmed(surface.view)) return result('matched')
+        continue
+      }
+      return result('no-progress')
+    }
     if (args.until) {
-      // A changed frame is already a fresh planning input. Don't wait for the
-      // final receipt at an intermediate transition such as opening a panel.
-      if (!steps && end === 'refresh' && surface.view.frame !== before && round + 1 < args.rounds) continue
       if (await surface.poll({ until: args.until, timeout, matches: submission ? confirmed : undefined })) return result('matched')
       if (steps || end === 'done') return result('unverified')
     } else {

@@ -4,7 +4,7 @@ import { EventEmitter, once } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { voiceSession, validateVoice } from '../src/voice/session.js'
 import { metrics, run } from '../src/run.js'
-import { fixture } from './fixture.js'
+import { fixture, finish, output } from './fixture.js'
 
 const args = { op: 'voice', app: 'Demo', windowId: 'main', mode: 'background' }
 const send = (child, event, goal = '', until = '') => child.stdout.write(JSON.stringify({ event, goal, until }) + '\n')
@@ -93,4 +93,27 @@ test('preview is the default and never performs input', async () => {
   const result = await response
   assert.equal(result.status, 'preview')
   assert.equal(result.metrics.dispatched, 0)
+})
+
+test('a confirmation without a receipt still runs a bounded multi-round task', async () => {
+  const { child, response, driver } = await panel()
+  const tasks = []
+  const execute = driver.execute
+  driver.execute = (task, signal, stats) => { tasks.push(task); return execute(task, signal, stats) }
+  let planned = 0
+  driver.plan = async function* () {
+    planned++
+    yield output(planned === 1 ? 'find Increment\nrefresh\n' : 'find Increment\ndone\n')
+    yield finish
+  }
+  send(child, 'confirm', 'increase twice', '')
+  await once(child.stdin, 'data')
+  send(child, 'finish')
+  const result = await response
+  assert.equal(tasks.length, 1)
+  assert.equal(tasks[0].rounds, 4)
+  assert.ok(!('until' in tasks[0]))
+  assert.equal(planned, 2)
+  assert.equal(result.turns[0].rounds, 2)
+  assert.equal(result.turns[0].dispatched, 2)
 })

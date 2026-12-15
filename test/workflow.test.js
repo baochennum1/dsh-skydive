@@ -81,3 +81,23 @@ test('an apply submission with an echoed field value requires an independent rec
   assert.equal(result.metrics.dispatched, 2)
   assert.deepEqual(sent, ['1', '2'])
 })
+
+test('document replacement accepts an independent receipt and still rejects field echoes', async () => {
+  assert.equal(compile({ ...request, replacements: [['A', 'B']], until: 'Saved' }).until, 'Saved')
+  const paragraphs = (lines, selected) => lines.map((s, i) =>
+    '- [' + i + '] AXTextArea ' + (selected ? 'selected ' : '') + 'valueWritable=true = "' + s +
+    '" selection=' + (selected ? '[0,' + s.length + '] selectedText="' + s + '"' : 'unavailable')).join('\n')
+  for (const saved of [true, false]) {
+    const d = fixture()
+    d.tree = paragraphs(['Old', 'Other'], true)
+    const call = d.call
+    d.call = async (method, params, signal) => {
+      if (method === 'paste') d.tree = paragraphs(params.text.split('\n'), false)
+      if (method === 'pressKey') d.tree += saved ? '\nSaved' : '\nSave failed'
+      return call(method, params, signal)
+    }
+    const result = await run(compile({ ...request, replacements: [['Old', 'New']], until: saved ? 'Saved' : 'New', timeoutMs: 2 }),
+      d, new AbortController().signal)
+    assert.equal(result.status, saved ? 'matched' : 'unverified')
+  }
+})
