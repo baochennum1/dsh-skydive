@@ -198,12 +198,12 @@ export class Surface {
     return next
   }
 
-  async poll({ until, frame, timeout, assertion }) {
+  async poll({ until, frame, timeout, assertion, matches }) {
     const deadline = performance.now() + timeout
     let pause = 35
     for (;;) {
       const view = await this.read()
-      if (assertion ? satisfies(view, assertion) : until ? contains(view.tree, until) : view.frame !== frame) return true
+      if (matches ? matches(view) : assertion ? satisfies(view, assertion) : until ? contains(view.tree, until) : view.frame !== frame) return true
       const left = deadline - performance.now()
       if (left <= 0) return false
       await delay(Math.min(left, pause), undefined, { signal: this.signal })

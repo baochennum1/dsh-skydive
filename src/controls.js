@@ -25,6 +25,11 @@ function unique(view, name, roles) {
 }
 
 export function locate(step, view) {
+  if (step.op === 'save') {
+    const button = unique(view, step.name, ['Button'])
+    if (!button) throw new Error('Need one exact save button in a complete tree')
+    return { op: 'invoke', id: button.id }
+  }
   const fill = step.op === 'fill'
   const item = unique(view, step.name, fill ? ['TextField', 'TextArea'] : ['CheckBox'])
   if (!item || (fill ? !item.writable : !['0', '1'].includes(item.value))) {

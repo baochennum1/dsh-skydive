@@ -5,6 +5,7 @@ import { connect } from './connection.js'
 import { describe, locate, postcondition, rebind } from './controls.js'
 import { replaceLines } from './paragraphs.js'
 import { decode } from './stream.js'
+import { formGoal } from './workflow.js'
 import { contains, publicFrame, resolve, satisfies, Surface } from './surface.js'
 
 const now = () => performance.now()
@@ -112,9 +113,10 @@ export async function run(args, driver, signal, stats = metrics()) {
   const mode = args.mode ?? 'preview'
   const live = mode === 'background' || mode === 'drive'
   const instant = args.op === 'task' && shortcut(args.goal)
-  const steps = args.op === 'act' ? parsePlan(args.plan) : instant ? [instant] : null
+  const form = args.op === 'task' && !instant && formGoal(args.goal)
+  const steps = args.op === 'act' ? parsePlan(args.plan) : instant ? [instant] : form || null
   // Authorize the scope first. Capture after any interaction with the approval UI.
-  if (args.op === 'task' && !steps && live) {
+  if (args.op === 'task' && !instant && live) {
     await approve({ app: args.app, windowId, mode, goal: args.goal, rounds: args.rounds ?? 1 })
   }
   surface.view = driver.snapshot?.take(target, args, steps)
@@ -122,11 +124,17 @@ export async function run(args, driver, signal, stats = metrics()) {
   const initial = surface.view ?? await surface.read()
   if (args.op === 'observe') return result('observed', args.frame)
   if (args.frame && args.frame !== initial.frame) return result('stale')
-  if (args.until && contains(initial.tree, args.until)) return result('matched')
   // A value just pasted or filled is not evidence that a later save took place.
   // Intermediate success must be visible outside editable controls.
   const confirmed = view => args.until && contains(view.tree, args.until) &&
     view.tree.split('\n').some(row => !/\bAX(?:TextField|TextArea|ComboBox)\b/.test(row) && contains(row, args.until))
+  const submission = form || (steps?.some(s => ['fill', 'set'].includes(s.op)) &&
+    ['find', 'invoke'].includes(steps.at(-1).op))
+  if (args.until && (submission ? confirmed(initial) : contains(initial.tree, args.until))) return result('matched')
+  if (form) {
+    for (const step of form) locate(step, initial)
+    stats.localForm = 1
+  }
   const seen = new Set()
   for (let round = 0; round < (args.rounds ?? 1); round++) {
     const original = surface.view
@@ -249,7 +257,7 @@ export async function run(args, driver, signal, stats = metrics()) {
       // A changed frame is already a fresh planning input. Don't wait for the
       // final receipt at an intermediate transition such as opening a panel.
       if (!steps && end === 'refresh' && surface.view.frame !== before && round + 1 < args.rounds) continue
-      if (await surface.poll({ until: args.until, timeout })) return result('matched')
+      if (await surface.poll({ until: args.until, timeout, matches: submission ? confirmed : undefined })) return result('matched')
       if (steps || end === 'done') return result('unverified')
     } else {
       return resultAfterRefresh(checked ? 'matched' : stats.dispatched ? 'dispatched' : 'unverified')

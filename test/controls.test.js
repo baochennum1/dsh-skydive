@@ -178,3 +178,26 @@ test('checkbox assertions use exact unique labels and fresh state while queries 
   d.tree += '\n- [9] AXStaticText "Notes = 1"'
   assert.equal((await execute(d, { plan: 'expect Notes = 1' })).status, 'expectation-failed')
 })
+
+test('a complete spoken or typed edit needs one tool call and no planner request', async () => {
+  for (const tail of ['，然后点击保存。', '然后保存']) {
+    const d = form()
+    d.tree = d.tree.replace('Title', '名称').replace('Save', '保存')
+    const r = await execute(d, { ...task, goal: '把名称改为松树' + tail })
+    assert.equal(d.approvals.length, 1)
+    assert.equal(r.status, 'matched')
+    assert.equal(r.metrics.localForm, 1)
+    assert.deepEqual(d.sent.map(s => s.elementId), ['1', '8'])
+    assert.equal(d.sent[0].value, '松树')
+    assert.match(r.tree, /Saved/)
+  }
+})
+
+test('preflight rejects lookalike save buttons before editing, and echoes are not receipts', async () => {
+  const d = form()
+  d.tree = d.tree.replace('Save', '保存并发布')
+  await assert.rejects(execute(d, { ...task, goal: '把Title改为New，然后保存' }), /exact save/)
+  assert.equal(d.sent.length, 0)
+  const r = await execute(form(), { plan: 'fill Title = Gold\nfind Save', until: 'Gold' })
+  assert.equal(r.status, 'unverified')
+})

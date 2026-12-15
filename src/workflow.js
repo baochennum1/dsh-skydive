@@ -53,3 +53,13 @@ export function compile(args) {
   }
   return { ...base, op: 'act', plan: lines.join('\n') }
 }
+
+// Only accept an entire, unambiguous sentence. The button and field must both
+// have exact AX titles. Never concatenate dictated text into an action plan.
+export function formGoal(goal) {
+  const match = /^把([\p{L}\p{N} _-]{1,48}?)改为([\p{L}\p{N} _.-]{1,128}?)[，,]?\s*然后(?:点击)?保存[。！]?$/u.exec(goal.trim())
+  if (!match) return
+  const [, label, value] = match.map(s => s.trim())
+  if (!label || !value || /然后|改为|不要|取消|不保存/.test(label + value)) return
+  return [{ op: 'fill', name: label, text: value }, { op: 'save', name: '保存' }]
+}
