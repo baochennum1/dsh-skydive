@@ -1,6 +1,6 @@
 {
-  "name": "dsh-cua-flow",
-  "version": "0.1.0",
+  "name": "dsh-skydive",
+  "version": "0.2.0",
   "description": "Window-scoped streaming computer use for DeepSeek Harness",
   "type": "module",
   "engines": {
@@ -8,7 +8,8 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "bench:macos": "bash bench/macos.sh"
+    "bench:macos": "bash bench/macos.sh",
+    "bench:online": "bash bench/online/run.sh"
   },
   "main": "./src/plugin.js",
   "exports": {
@@ -37,5 +38,9 @@
     "dsh-plugin",
     "computer-use",
     "accessibility"
-  ]
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
 }

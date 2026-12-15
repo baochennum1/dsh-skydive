@@ -4,7 +4,7 @@ import { Snapshot } from './snapshot.js'
 import { createDriver } from './dsh.js'
 import { metrics, report, validate } from './run.js'
 
-export const name = 'dsh-cua-flow'
+export const name = 'dsh-skydive'
 export const inject = ['tools', 'agents']
 
 const string = description => ({ type: 'string', description })

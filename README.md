@@ -1,24 +1,24 @@
-# DSH Computer Use Flow
+# DSH Skydive
 
 为 DeepSeek Harness 增加 `cua_flow` 工具和 `cua-flow` 技能。指定一个已授权窗口，使用短指令执行确定的步骤，或让 DSH 模型逐行输出指令。每收到一行完整指令就可以执行，读回目标状态后提前结束。常用指令在本地解析，无需额外规划请求。
 
-在 macOS 的真实测试窗口上，固定模型输出回放下，默认模式的首动作中位耗时从 405 ms 降至 125 ms，验证完成从 567 ms 降至 292 ms。无模型等待的单次操作仍有约 24 ms 中转开销。详见[基准、原始数据与适用范围](BENCHMARK.md)。
+已知完整标签时，用一次 `act` 合并填写、勾选和最终按钮。需要等待新控件或读取动态内容时，用 `task`。两种方式都应给出独立的验收文字。真实在线模型的任务用时、成功率和限制见[对照测试](BENCHMARK.md)。
 
 ## 安装到 Web
 
 已验证 DSH 0.3.0-rc.2、macOS arm64、Node 22。插件没有额外 npm 运行依赖。需要 DSH 自带的自动电脑操作和已授权的原生服务。
 
-在包目录执行以下命令。也可以把 `"$PWD"` 换成本地 tgz 文件的绝对路径。
-
 ```sh
 DSH="$(command -v dsh || printf '%s' '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh')"
-"$DSH" plugin --profile web add "$PWD"
+"$DSH" plugin --profile web add dsh-skydive@0.2.0
 "$DSH" web --dump-config | grep -A2 'id: cua-flow'
 ```
 
+如果使用本地压缩包，可以将包名替换为 tgz 文件的绝对路径。从旧的本地包 `dsh-cua-flow` 升级时，先在同一配置中卸载旧包，避免重复注册 `cua_flow`。
+
 重启 Web，在插件页开启自动电脑操作，检查辅助功能权限。需要截图时再开启屏幕录制。新会话中输入「用 cua_flow 查看 status，再列出当前运行的应用，不做输入」。`status` 应返回 `caps` 和 `transport`。Desktop 配置由桌面应用独立管理，在其插件管理器中安装本地包。CLI 的 Web 安装只影响 Web。
 
-要移除 Web 插件，运行 `"$DSH" plugin --profile web remove dsh-cua-flow` 并重启。使用过可选覆盖配置时，重启时去掉对应的 `--patch` 参数。
+要移除 Web 插件，运行 `"$DSH" plugin --profile web remove dsh-skydive` 并重启。使用过可选覆盖配置时，重启时去掉对应的 `--patch` 参数。
 
 ## 选择操作方式
 
@@ -53,6 +53,12 @@ DSH="$(command -v dsh || printf '%s' '/Applications/DeepSeek Harness.app/Content
 
 ```json
 {"op":"act","app":"Example","windowId":"42","mode":"background","plan":"find 搜索\ntype 松树","until":"松树"}
+```
+
+按标签填写和勾选时，`fill` 会设置文本，`check` 打开复选框，`uncheck` 关闭复选框。控件已经是目标值时跳过。每次修改后先读回核对，失败会返回 `value-mismatch` 并停止后续动作。适用于有唯一完整名称、能读回值的 macOS AX 控件。部分网页和自绘控件没有这些信息。
+
+```json
+{"op":"act","app":"Example","mode":"background","plan":"fill Name = Sam\ncheck Alerts\nfind Apply","until":"Settings saved"}
 ```
 
 需要根据状态调整时，给规划器一个明确的可见结果。模型只能发出受限指令。每轮读取新状态，检测到重复状态、超预算、审批拒绝或身份不明时停止。
@@ -91,8 +97,10 @@ refresh
 done
 ```
 
-- `find` 只在完整树里匹配一个可操作行并触发默认动作。仅查询时用 `observe.query`。有歧义时使用最新观察中的方括号 ID。
+- `find` 在完整树里定位并触发默认动作。唯一的片段匹配可以执行。命中多行时，只有各候选的标题都能识别且其中恰好一个标题完全匹配才可执行。仅查询时用 `observe.query`。有歧义时使用最新观察中的方括号 ID。
 - 鼠标坐标是相对窗口的 0–999 整数，原点在左上。滚动每次 1–10 行。按住和等待每次最多 2000 ms。输入后需要新的控件编号或点击位置时，重新观察。
+- `task` 模型可以一次给出多个独立编辑步骤。只有前一次编辑通过核对，且下一控件的类型、唯一名称、值及写权限仍一致时，后台模式才会把旧编号重新定位到新快照。跳转场景应等待下一轮重新观察。静态计划需要连续定位时用标签。
+- 在 DSH 模型发起的同一轮操作中，按钮使界面变化后，若读回帧保持不变，重复触发同名按钮会得到 `repeat-blocked`。先检查回执。确实需要重复操作时，核对界面并显式传当前 `frame`。这项保护不覆盖坐标操作、跨轮调用或持续变化的窗口。
 - `task` 可直接识别「向下滚动 3 行」「按下 cmd+t」「点击“搜索”」「输入“松树”」「下一个标签页」「放大」等完整短句。这些快捷指令沿用相同审批和验证逻辑。
 - `watch` 默认最多等 3 秒，其他条件默认等 800 ms，`timeoutMs` 每次可设置到 15000 ms。采样间隔从 35 ms 退避到 300 ms，另外加上系统调用时间。模型默认 1 轮，最多 6 轮，多轮必须设置 `until`。工具总预算 120 秒。
 
@@ -108,7 +116,9 @@ done
 
 ## 性能与进阶配置
 
-默认保留宿主的 `cua_run_code` 和原有预设。在专用 Web 配置中可使用原生直连覆盖，跳过程序环境。该选项会将原生预设下的 `cua_run_code` 替换为 `cua`，影响依赖前者的已有工作流。不修改持久权限。
+默认保留宿主的 `cua_run_code` 和原有预设。已选择应用、明确传入窗口 ID 时，单步后台 `find` 或 `invoke` 会尝试在一个程序中完成能力检查、控件定位、输入和验证。`metrics.combined` 为 1 表示合并生效。截图、过滤读取等继续走常规路径。遇到需要审批的操作时，先返回宿主，核对帧和审批后才派发。输入后的错误不自动重试。
+
+在专用 Web 配置中可使用原生直连覆盖，跳过程序环境。该选项会将原生预设下的 `cua_run_code` 替换为 `cua`，影响依赖前者的已有工作流。不修改持久权限。
 
 ```sh
 "$DSH" web --patch "$PWD/profiles/direct-macos.yml"
@@ -128,4 +138,4 @@ done
 
 PTC 预设中，在 `run_code` 里调用 `inspect(await tools.cua_flow({op:"status"}))` 获取本机模块初始化语句。执行返回的初始化语句后，用 `inspect(await flow({op:"status"}))` 调用，再复用 `flow`。PTC 桥使用当前 `tools.cua`，支持观察、预览、固定计划和本地快捷指令。非快捷任务需要给 `connectFlow` 的第二个参数提供 DSH 格式的异步模型流函数，或切回标准预设使用内置规划器。PTC 没有询问工具时拒绝需确认的动作。
 
-源码测试与基准分别运行 `npm test` 和 `npm run bench:macos`。基准用临时配置启动测试应用，详情见[测试说明](BENCHMARK.md)。
+源码仓库内运行 `npm test` 和 `npm run bench:macos` 可验证功能与本机调度开销。真实在线模型基准会产生模型用量，单独运行，详情见[测试说明](BENCHMARK.md)。
