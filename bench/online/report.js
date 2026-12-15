@@ -42,14 +42,18 @@ export function report(log) {
   const routes = records('ROUTE')
   assert.equal(routes.length, 1)
   const [route] = routes
-  const tasks = suites[route.suite ?? 'stream']
+  const tasks = route.tasks ?? suites[route.suite ?? 'stream']
+  assert.ok(Array.isArray(tasks) && tasks.length > 0, 'Missing suite tasks')
+  const groups = route.groups ?? ['builtin', 'flow']
+  assert.ok(Array.isArray(groups) && groups.length > 0 && groups.every(group => ['builtin', 'flow'].includes(group)),
+    'Invalid run groups')
   const rows = records('TRIAL')
   const paired = []
-  assert.equal(rows.length, route.repetitions * tasks.length * 2, 'Incomplete run')
+  assert.equal(rows.length, route.repetitions * tasks.length * groups.length, 'Incomplete run')
   for (let i = 1; i <= route.repetitions; i++) {
     for (const task of tasks) {
       const pair = rows.filter(r => r.pair === i && r.task === task)
-      assert.deepEqual(pair.map(r => r.group).sort(), ['builtin', 'flow'])
+      assert.deepEqual(pair.map(r => r.group).sort(), [...groups].sort())
       if (pair.every(r => r.success)) paired.push(...pair)
     }
   }
