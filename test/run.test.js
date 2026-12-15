@@ -253,3 +253,38 @@ test('task query narrows the planner observation while execution still uses the 
   assert.equal(r.status, 'matched')
   assert.equal(inputs(d).length, 1)
 })
+
+test('transient accessibility reads are retried without repeating input; other errors are not', async () => {
+  const first = fixture()
+  let failures = 1
+  const base = first.call
+  first.call = async (method, params, signal) => {
+    if (method === 'getState' && failures-- > 0) throw new Error('NATIVE_ERROR: Accessibility read actions failed with error -25202')
+    return base(method, params, signal)
+  }
+  const a = await execute(first, { plan: 'find Increment', until: 'Count 1' })
+  assert.equal(a.status, 'matched')
+  assert.equal(inputs(first).length, 1)
+
+  const midway = fixture()
+  let reads = 0
+  const base2 = midway.call
+  midway.call = async (method, params, signal) => {
+    if (method === 'getState' && ++reads === 2) throw new Error('NATIVE_ERROR: Accessibility read actions failed with error -25202')
+    return base2(method, params, signal)
+  }
+  const b = await execute(midway, { plan: 'find Increment', until: 'Count 1' })
+  assert.equal(b.status, 'matched')
+  assert.equal(inputs(midway).length, 1)
+  assert.equal(reads, 3)
+
+  const fatal = fixture()
+  let fatalReads = 0
+  const base3 = fatal.call
+  fatal.call = async (method, params, signal) => {
+    if (method === 'getState') { fatalReads++; throw new Error('Unexpected observation target') }
+    return base3(method, params, signal)
+  }
+  await assert.rejects(execute(fatal, { plan: 'find Increment', until: 'Count 1' }), /Unexpected observation target/)
+  assert.equal(fatalReads, 1)
+})

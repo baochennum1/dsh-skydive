@@ -18,7 +18,15 @@ export async function connect(request, call) {
   const target = { appHandle, windowId: selected, caps }
   if (request.read) {
     const start = Date.now()
-    target.first = await call('getState', { appHandle, windowId: selected, ...request.read })
+    for (let attempt = 0; ; attempt++) {
+      try {
+        target.first = await call('getState', { appHandle, windowId: selected, ...request.read })
+        break
+      } catch (error) {
+        if (attempt >= 2 || !/NATIVE_ERROR|AXError|Accessibility read .*failed|AXFocusedWindow|error -2520\d/i.test(error?.message ?? '')) throw error
+        await new Promise(resolve => setTimeout(resolve, 80 * (attempt + 1)))
+      }
+    }
     target.readMs = Date.now() - start
   }
   return target

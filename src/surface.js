@@ -6,6 +6,20 @@ export const treeLimits = Object.freeze({ maxElements: 1200, maxDepth: 32 })
 const secure = /AXSecureTextField|AXSecureInput|password(?:field| edit)|密码框/i
 const actionable = /^\s*-?\s*\[([\w.:-]+)\]\s+/
 const costly = /\b(send|submit|purchase|pay|buy|checkout|delete|remove|trash|erase|confirm|post|publish|transfer|allow|grant|install|subscribe|share|discard|sign in|password|token|secret)\b|发送|提交|支付|购买|删除|移除|确认|转账|授权|发布|分享|密码|密钥|安装|允许/iu
+const transientRead = /NATIVE_ERROR|AXError|Accessibility read .*failed|AXFocusedWindow|error -2520\d/i
+
+// Reads are idempotent, so a transient accessibility failure can be retried.
+// Never apply this to input calls: a timed-out input may already have landed.
+export async function retryRead(read, signal, attempts = 3) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await read()
+    } catch (error) {
+      if (attempt >= attempts - 1 || !transientRead.test(error?.message ?? '')) throw error
+      await delay(80 * (attempt + 1), undefined, { signal })
+    }
+  }
+}
 
 export function indexRows(visible) {
   const elements = new Map()
@@ -181,14 +195,14 @@ export class Surface {
     const { mode, screenOnly, vision } = this.args
     let state = { appHandle, windowId, tree: '' }
     if (!screenOnly) {
-      state = this.target.first ?? await this.call('getState', { appHandle, windowId, ...treeLimits,
-        ...(mode === 'guide' && { details: true }) })
+      state = this.target.first ?? await retryRead(() => this.call('getState', { appHandle, windowId, ...treeLimits,
+        ...(mode === 'guide' && { details: true }) }), this.signal)
       delete this.target.first
       if (state.appHandle !== appHandle || state.windowId !== windowId || !state.snapshotId) {
         throw new Error('Unexpected observation target')
       }
     }
-    const image = vision || screenOnly ? await this.call('screenshot', { appHandle, windowId }) : undefined
+    const image = vision || screenOnly ? await retryRead(() => this.call('screenshot', { appHandle, windowId }), this.signal) : undefined
     const next = summarize(state, image)
     this.metrics.reads++
     this.metrics.observeMs += performance.now() - start
