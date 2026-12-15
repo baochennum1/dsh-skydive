@@ -17,7 +17,7 @@ export class Snapshot {
   take(target, args, steps) {
     const last = this.value
     this.clear()
-    if (!last || args.mode !== 'background' || !args.reuseMs || !args.frame || args.vision ||
+    if (!last || args.mode !== 'background' || !args.reuseMs || !args.frame || args.vision || args.screenOnly ||
         args.op !== 'act' || steps?.length !== 1 || !['invoke', 'find'].includes(steps[0].op) ||
         target.appHandle !== last.app || args.windowId !== last.window || target.windowId !== last.window ||
         args.frame !== last.view.frame || performance.now() - last.view.at > args.reuseMs ||

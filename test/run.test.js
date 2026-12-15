@@ -127,3 +127,24 @@ test('cancellation during waits, disconnected stream and ambiguous matches never
   await assert.rejects(execute(d, { plan: 'find Increment' }), /unambiguous/)
   assert.equal(inputs(d).length, 1)
 })
+
+test('guide returns window-relative markers and hold input keeps its duration', async () => {
+  const d = fixture()
+  d.windows[1].bounds = { x: -500, y: 20, width: 400, height: 200 }
+  d.tree = '- [1] AXButton "Go" bounds=[-330,60,60,20]'
+  const r = await execute(d, { plan: 'invoke 1', mode: 'guide' })
+  assert.deepEqual(r.trace[0].marker, { x: 500, y: 250 })
+  await execute(d, { plan: 'hold 150 170 600' })
+  assert.equal(inputs(d)[0].params.holdMs, 600)
+  await assert.rejects(execute(d, { plan: 'activate' }), /drive/)
+})
+
+test('canvas mode uses only authorized screenshots, rejects typing and text conditions', async () => {
+  const d = fixture()
+  const r = await execute(d, { op: 'observe', screenOnly: true })
+  assert.ok(r.image)
+  assert.ok(!d.calls.some(c => c.method === 'getState'))
+  await assert.rejects(execute(d, { plan: 'type x', screenOnly: true }), /focus/)
+  await assert.rejects(execute(d, { plan: 'click 1 1', screenOnly: true, until: 'visible' }), /AX/)
+  assert.equal(inputs(d).length, 0)
+})

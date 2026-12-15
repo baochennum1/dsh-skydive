@@ -24,6 +24,7 @@ const parameters = {
     timeoutMs: { type: 'integer', description: 'Per observation wait, 1..15000 ms.' },
     rounds: { type: 'integer', description: 'Planner bursts, 1..6. Multiple require until.' },
     reuseMs: { type: 'integer', description: 'Opt in to one recent AX frame for a single find/invoke. Requires matching frame and windowId, max 500 ms.' },
+    screenOnly: { type: 'boolean', description: 'Screenshot without reading AX. For canvas observation, pointer input and frame change detection only.' },
     vision: { type: 'boolean', description: 'Include a DSH window screenshot. Off by default.' },
   },
 }

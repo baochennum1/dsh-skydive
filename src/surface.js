@@ -19,7 +19,7 @@ export function summarize(state, image) {
   const material = [state.appHandle, state.windowId, state.focusedWindowId, bounds, state.truncated,
     state.hasUnreadableElements, tree, image?.attachment?.attachmentId ?? image?.attachmentId]
   const frame = createHash('sha256').update(JSON.stringify(material)).digest('hex').slice(0, 24)
-  return { frame, tree, elements, image, at: performance.now(), time: Date.now(),
+  return { frame, tree, elements, image, bounds, at: performance.now(), time: Date.now(),
     snapshotId: state.snapshotId, focused: state.focusedWindowId,
     secureFocus: rows.some(row => secure.test(row) && /\bfocused\b/.test(row)),
     incomplete: Boolean(state.truncated || state.hasUnreadableElements) }
@@ -38,6 +38,19 @@ export function publicFrame(view, query, prior) {
 
 export function contains(text, query) {
   return text.toLowerCase().includes(query.toLowerCase())
+}
+
+// AX bounds are global display points. Guide markers use the same window ratios as input.
+function marker(step, row, bounds) {
+  if (step.from) return { from: step.from, to: step.to }
+  if (step.x !== undefined) return { x: step.x, y: step.y }
+  const rect = /\bbounds=\[([^\]]+)\]$/.exec(row ?? '')?.[1].split(',').map(Number)
+  if (!bounds?.width || !bounds.height || rect?.length !== 4 || !rect.every(Number.isFinite)) return null
+  const [x, y, w, h] = rect
+  const px = Math.floor((x + w / 2 - bounds.x) / bounds.width * 1000)
+  const py = Math.floor((y + h / 2 - bounds.y) / bounds.height * 1000)
+  if (px < 0 || py < 0 || px > 999 || py > 999) return null
+  return { x: px, y: py }
 }
 
 export function resolve(step, view, target, mode) {
@@ -62,6 +75,20 @@ export function resolve(step, view, target, mode) {
       method = 'invoke'
       params = element
       break
+    case 'show':
+      method = 'show'
+      params = {}
+      break
+    case 'activate':
+      if (mode === 'background') throw new Error('Activation requires explicit drive mode')
+      method = 'activate'
+      delete scope.windowId
+      params = {}
+      break
+    case 'hold':
+      method = 'click'
+      params = { ...point, holdMs: step.ms }
+      break
     case 'click':
       method = 'click'
       params = { ...(row ? element : point), ...(step.kind === 'double' && { clickCount: 2 }),
@@ -84,6 +111,7 @@ export function resolve(step, view, target, mode) {
       params = { ...element, [step.op === 'set' ? 'value' : 'text']: step.text }
       break
     case 'type': case 'key': case 'paste': {
+      if (!view.snapshotId) throw new Error('Keyboard input needs accessibility focus')
       if (view.secureFocus) throw new Error('Secure input requires manual takeover')
       if (!caps.keyboard.includes('window')) {
         if (!caps.keyboard.includes('app') || view.focused !== windowId) {
@@ -103,26 +131,31 @@ export function resolve(step, view, target, mode) {
   const op = { method, params: { ...scope, ...params, ...(system && { useSystemInput: true }) } }
   const keyRisk = step.op === 'key' && (['return', 'enter', 'delete', 'forwarddelete', 'backspace', 'space'].includes(step.key) ||
     step.mods.some(m => ['control', 'command', 'win'].includes(m)) && !['a', 'c', 'f', 'l', 't', 'tab'].includes(step.key))
-  const approval = system || keyRisk || costly.test(row?.split(" actions=")[0] ?? '') || costly.test(step.text ?? '') ||
-    (!row && ['click', 'drag'].includes(step.op))
-  return { op, approval, label: row?.slice(0, 240) ?? '' }
+  const approval = system || step.op === 'activate' || keyRisk || costly.test(row?.split(' actions=')[0] ?? '') || costly.test(step.text ?? '') ||
+    (!row && ['click', 'hold', 'drag'].includes(step.op))
+  return { op, approval, label: row?.slice(0, 240) ?? '', marker: mode === 'guide' ? marker(step, row, view.bounds) : null }
 }
 
-// One owner per window for the duration of a run. Only the host holds handles.
+// A surface never outlives a single bounded execution.
 export class Surface {
-  constructor(call, target, signal, metrics, vision) {
-    Object.assign(this, { call, target, signal, metrics, vision })
+  constructor(call, target, signal, metrics, args) {
+    Object.assign(this, { call, target, signal, metrics, args })
   }
 
   async read() {
     const { appHandle, windowId } = this.target
     const start = performance.now()
-    const state = this.target.first ?? await this.call('getState', { appHandle, windowId, ...treeLimits })
-    delete this.target.first
-    if (state.appHandle !== appHandle || state.windowId !== windowId || !state.snapshotId) {
-      throw new Error('Unexpected observation target')
+    const { mode, screenOnly, vision } = this.args
+    let state = { appHandle, windowId, tree: '' }
+    if (!screenOnly) {
+      state = this.target.first ?? await this.call('getState', { appHandle, windowId, ...treeLimits,
+        ...(mode === 'guide' && { details: true }) })
+      delete this.target.first
+      if (state.appHandle !== appHandle || state.windowId !== windowId || !state.snapshotId) {
+        throw new Error('Unexpected observation target')
+      }
     }
-    const image = this.vision ? await this.call('screenshot', { appHandle, windowId }) : undefined
+    const image = vision || screenOnly ? await this.call('screenshot', { appHandle, windowId }) : undefined
     const next = summarize(state, image)
     this.metrics.reads++
     this.metrics.observeMs += performance.now() - start

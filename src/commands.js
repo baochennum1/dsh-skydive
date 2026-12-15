@@ -1,9 +1,9 @@
 // Keep the planner language closed. All user strings remain data through dispatch.
 export const grammar = `One command per line. Coordinates are integers in window thousandths (0..999).
 invoke ID | find UNIQUE_LABEL | click ID | click X Y [double|right] | move X Y
-drag X Y X Y | scroll down|up|left|right LINES [X Y] (1..10)
+hold X Y MS | drag X Y X Y | scroll down|up|left|right LINES [X Y] (1..10)
 type TEXT | paste TEXT | set ID TEXT | select ID TEXT | key cmd+shift+a
-wait MS (1..2000) | expect VISIBLE_TEXT | refresh | done
+show | activate | wait MS (1..2000) | expect VISIBLE_TEXT | refresh | done
 IDs are from [ID] in the current accessibility tree. Text is literal after one space.
 Use refresh to end a burst and request another observation. Use done to request verification.`
 
@@ -42,6 +42,9 @@ export function command(line) {
       count(2, 3)
       if (args.length === 3 && !['double', 'right'].includes(args[2])) invalid()
       return { op, ...point(), kind: args[2] ?? 'left' }
+    case 'hold':
+      count(3)
+      return { op, ...point(), ms: int(args[2], 2000, 1) }
     case 'move':
       count(2)
       return { op, ...point() }
@@ -76,7 +79,7 @@ export function command(line) {
     case 'wait':
       count(1)
       return { op, ms: int(args[0], 2000, 1) }
-    case 'done': case 'refresh':
+    case 'show': case 'activate': case 'done': case 'refresh':
       count(0)
       return { op }
     default:
@@ -98,11 +101,15 @@ export const isEnd = step => step.op === 'done' || step.op === 'refresh'
 // Fast path only for unambiguous, complete instructions. Never match a substring of a goal.
 export function shortcut(input) {
   const goal = input.trim()
-  const scroll = /^(?:scroll (up|down|left|right)|向([上下左右])滚动)\s*(\d+)?(?: lines?|行)?$/i.exec(goal)
+  const scroll = /^(?:scroll (up|down|left|right)|向([上下左右])滚动)\s*(\d+)?(?: lines?| ?行)?$/i.exec(goal)
   if (scroll) {
     const direction = scroll[1]?.toLowerCase() ?? ({ 上: 'up', 下: 'down', 左: 'left', 右: 'right' })[scroll[2]]
     return command('scroll ' + direction + ' ' + (scroll[3] ?? '3'))
   }
+  if (/^(?:zoom in|放大)$/i.test(goal)) return command('key cmd+=')
+  if (/^(?:zoom out|缩小)$/i.test(goal)) return command('key cmd+-')
+  const type = /^(?:type |输入\s*)["“]([^"”\n]+)["”]$/i.exec(goal)
+  if (type) return command('type ' + type[1])
   const key = /^(?:press |按下\s*)(\S+)$/i.exec(goal)
   if (key) return command('key ' + key[1])
   const label = /^(?:click |点击\s*)["“]([^"”\n]+)["”]$/i.exec(goal)

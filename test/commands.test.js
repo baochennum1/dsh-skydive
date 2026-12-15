@@ -15,13 +15,14 @@ test('coordinates, modifiers, literal data, full-plan validation', () => {
   assert.equal(command('scroll down 8').dy, -8)
   for (const s of ['click 1000 1', 'key a+b', 'key cmd+command+d', 'scroll down 11',
     'drag 2 3 4', 'type a\0b', 'wait 0', 'move -1 2', 'done\nclick 2',
-    'show\ntype ok', 'set 1', 'eval foo', 'done ', 'move 0 0\n'.repeat(33)]) {
+    'show now\ntype ok', 'set 1', 'eval foo', 'done ', 'move 0 0\n'.repeat(33)]) {
     assert.throws(() => parsePlan(s), s)
   }
 })
 
 test('whole-goal local matching', () => {
   assert.equal(shortcut('向下滚动 2行').dy, -2)
+  assert.equal(shortcut('输入“你好”').text, '你好')
   assert.equal(shortcut('press cmd+t').key, 't')
   assert.equal(shortcut('点击“搜索”').text, '搜索')
   assert.equal(shortcut('scroll down then send'), null)

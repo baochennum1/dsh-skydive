@@ -7,7 +7,7 @@ import { contains, publicFrame, resolve, Surface } from './surface.js'
 const now = () => performance.now()
 const modes = ['preview', 'guide', 'background', 'drive']
 const operations = ['status', 'apps', 'windows', 'observe', 'watch', 'act', 'task', 'stop', 'history']
-const options = ['op', 'app', 'windowId', 'mode', 'plan', 'goal', 'until', 'frame', 'query', 'vision', 'rounds', 'timeoutMs', 'reuseMs']
+const options = ['op', 'app', 'windowId', 'mode', 'plan', 'goal', 'until', 'frame', 'query', 'vision', 'screenOnly', 'rounds', 'timeoutMs', 'reuseMs']
 
 export function validate(args) {
   if (!args || !operations.includes(args.op) || Object.keys(args).some(k => !options.includes(k))) {
@@ -22,6 +22,8 @@ export function validate(args) {
   if (!['status', 'stop', 'history', 'apps'].includes(args.op) && !args.app) throw new Error('An app is required')
   if (args.mode !== undefined && !modes.includes(args.mode)) throw new Error('Invalid mode')
   if (args.vision !== undefined && typeof args.vision !== 'boolean') throw new Error('Invalid vision flag')
+  if (args.screenOnly !== undefined && typeof args.screenOnly !== 'boolean') throw new Error('Invalid screenOnly flag')
+  if (args.screenOnly && (args.until || args.query)) throw new Error('Screen-only observations cannot match AX text')
   for (const [key, max] of [['reuseMs', 500], ['rounds', 6], ['timeoutMs', 15000]]) {
     if (args[key] !== undefined && (!Number.isInteger(args[key]) || args[key] < 1 || args[key] > max)) {
       throw new Error('Invalid ' + key)
@@ -87,7 +89,7 @@ export async function run(args, driver, signal, stats = metrics()) {
   if (args.op === 'apps') return finish({ apps: target.apps })
   if (target.windows) return finish({ windows: target.windows, status: args.op === 'windows' ? 'listed' : 'select-window' })
   const { windowId } = target
-  const surface = new Surface(call, target, signal, stats, args.vision)
+  const surface = new Surface(call, target, signal, stats, args)
   const result = (status, prior) => {
     if (!surface.dirty && status !== 'stale') driver.snapshot?.put(target, surface.view)
     return finish({ status, windowId, ...publicFrame(surface.view, args.query, prior) })
@@ -131,6 +133,7 @@ export async function run(args, driver, signal, stats = metrics()) {
       if (step.op === 'wait' || step.op === 'expect') {
         if (live && step.op === 'wait') await delay(step.ms, undefined, { signal })
         if (live && step.op === 'expect') {
+          if (args.screenOnly) throw new Error('Expect needs accessibility text')
           if (!await surface.poll({ until: step.text, timeout })) return result('expectation-failed')
           checked = true
         }
@@ -143,10 +146,12 @@ export async function run(args, driver, signal, stats = metrics()) {
       if (live && surface.dirty && (step.op === 'find' || ['key', 'type', 'paste'].includes(step.op))) {
         await surface.read()
       }
+      if (live && acted && ['click', 'hold', 'drag', 'activate'].includes(step.op)) return resultAfterRefresh('reobserve')
       if (live && now() - surface.view.at > 2500) await surface.verifyUnchanged()
       let action = resolve(step, surface.view, target, mode)
       if (!live) {
-        trace.push({ op: step.op, preview: step, approval: action.approval, label: action.label })
+        trace.push({ op: step.op, preview: step, approval: action.approval, label: action.label,
+          ...(mode === 'guide' && { marker: action.marker }) })
         continue
       }
       if (action.approval) {
