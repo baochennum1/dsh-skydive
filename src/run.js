@@ -12,6 +12,24 @@ const now = () => performance.now()
 const modes = ['preview', 'guide', 'background', 'drive']
 const operations = ['status', 'apps', 'windows', 'observe', 'watch', 'act', 'task', 'stop', 'history']
 const options = ['op', 'app', 'windowId', 'mode', 'plan', 'goal', 'until', 'frame', 'query', 'vision', 'screenOnly', 'rounds', 'timeoutMs', 'reuseMs']
+const triggers = new Set(['find', 'invoke', 'click', 'menu', 'save'])
+const passive = new Set(['done', 'refresh', 'wait', 'expect', 'show'])
+
+// An edit followed by a submit action (including a trailing done, wait or
+// refresh) must be confirmed by text outside editable controls. Planner steps
+// are not known up front, so any final receipt for a planner task needs the
+// same independent evidence. A lone typed value may still confirm itself.
+function submits(steps) {
+  if (!steps) return true
+  const actions = steps.filter(step => !passive.has(step.op))
+  const last = actions.at(-1)
+  if (!last) return false
+  if (last.op === 'key') {
+    if (['return', 'enter'].includes(last.key)) return true
+    if (last.mods?.includes('command') && ['s', 'return', 'enter'].includes(last.key)) return true
+  }
+  return actions.length > 1 && triggers.has(last.op)
+}
 
 export function validate(args) {
   if (!args || !operations.includes(args.op) || Object.keys(args).some(k => !options.includes(k))) {
@@ -128,8 +146,7 @@ export async function run(args, driver, signal, stats = metrics()) {
   // Intermediate success must be visible outside editable controls.
   const confirmed = view => args.until && contains(view.tree, args.until) &&
     view.tree.split('\n').some(row => !/\bAX(?:TextField|TextArea|ComboBox)\b/.test(row) && contains(row, args.until))
-  const submission = form || (steps?.some(s => ['fill', 'set'].includes(s.op)) &&
-    ['find', 'invoke'].includes(steps.at(-1).op))
+  const submission = Boolean(form) || submits(steps)
   if (args.until && (submission ? confirmed(initial) : contains(initial.tree, args.until))) return result('matched')
   if (form) {
     for (const step of form) locate(step, initial)
