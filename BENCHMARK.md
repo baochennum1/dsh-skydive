@@ -122,7 +122,14 @@ AppKit 测试窗口独立记录表单值、开关、选中的条目、提交次�
 
 默认 `long` 套件仍是图片搜索和 2048 的 100 分短局。另加了可选压力任务 `game2048long`（`FLOW_ONLY=game2048long`，不在默认套件里）：同一 2048game.com 页面，要求单局至少 10000 分；目标文字附带简单策略（最大方块保持在角落、以左/下为主、尽量不按上、一次观察后约 12 步再观察），建议使用 `FLOW_GROUP=flow FLOW_TIMEOUT=1800000 FLOW_TOOLS=1500 FLOW_MODELS=1500`。验收读取 `gameState.score` 与 `bestScore` 的较大值。`gameState` 在游戏结束时会被站点从 localStorage 清除，DOM 兜底只取第一个整数，避免把分数与 `+增量` 动画文本拼成更大的数。`FLOW_GROUP` 只跑一臂，`report.js` 会按 ROUTE 中的 `tasks`/`groups` 校验，聚焦运行也能生成完整报告。
 
-本轮做了 5 次插件组长局探索（未纳入 `bench/long/result.json`，原始日志在已忽略的 `.local/`）：时长约 5.3、2.3、2.5、10.8、4.0 分钟，页面 `bestScore` 峰值分别约为 1924、4、420、3196、1536 分。最长的一次在约 10.8 分钟内多次 Game Over 后 Try again，最高 3196 分；有一次 135 秒的完整 trial 记录为 93 次工具调用、101 次模型请求，最终分数 4，`end=completed`、`claimed=false`。**没有一次达到 10000 分**，当前模型和交互策略不能完成这个长局；这是游戏策略和长上下文稳定性问题，不是 100 分任务验收或超时的问题。内置组的 10000 分长局未跑。
+本轮先做了 5 次插件组长局探索（未纳入 `bench/long/result.json`，原始日志在已忽略的 `.local/`）：时长约 5.3、2.3、2.5、10.8、4.0 分钟，页面 `bestScore` 峰值分别约为 1924、4、420、3196、1536 分。最长的一次在约 10.8 分钟内多次 Game Over 后 Try again，最高 3196 分；有一次 135 秒的完整 trial 记录为 93 次工具调用、101 次模型请求，最终分数 4，`end=completed`、`claimed=false`。随后用同一任务、同一预算（900 秒、1500 次工具/模型请求上限）做了一轮双组配对对照，结果见 `bench/long/10k-result.json`：
+
+| 组 | 通过 | 单局最高分 | 首动作 | 整轮耗时 | 工具/模型 | 读取次数 | 错误 | 结束 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 内置 `cua_run_code` | 1/1 | 10000 | 4050 ms | 741375 ms | 88 / 90 | 1848 | 9 | completed |
+| 插件 `cua_flow` | 0/1 | 6608 | 6584 ms | 900004 ms | 358 / 360 | 2002 | 11 | aborted（到时） |
+
+内置组自行在 `cua_run_code` 里解析棋盘、写深度有限的搜索并在循环中发送方向键；中途一次 Game Over 重开后继续，最终单局达到 10000 分。插件组主要用 `observe`/`act` 的截图和方向键计划逐批观察（`act` 189 次、`observe` 169 次），约 390 秒达到 6608 分后 Game Over，重开并在 900 秒到时仍未达标；6608 也是目前插件组在 10000 分任务上的最好成绩。两边都没有规划请求（`plans=0`）。样本只有 1 轮，不能推广为内置组普遍更强；但这次对比表明，对于这种需要持续策略计算的长局，程序化 `cua_run_code` 明显比逐批命令流更合适。插件组的 10000 分目标仍未达成。
 
 ## 单步执行开销
 
@@ -195,11 +202,11 @@ node bench/online/report.js < long.log > bench/long/result.json
 10000 分长局是可选聚焦任务，建议单独运行：
 
 ```sh
-FLOW_ONLY=game2048long FLOW_GROUP=flow FLOW_TRIALS=1 FLOW_TIMEOUT=1800000 FLOW_TOOLS=1500 FLOW_MODELS=1500 npm run bench:long > long-10k.log
+FLOW_ONLY=game2048long FLOW_TRIALS=1 FLOW_TIMEOUT=900000 FLOW_TOOLS=1500 FLOW_MODELS=1500 npm run bench:long > long-10k.log
 node bench/online/report.js < long-10k.log > long-10k.json
 ```
 
-`FLOW_GROUP=flow` 或 `FLOW_GROUP=builtin` 只跑一臂；`FLOW_ONLY` 只跑一个任务。`report.js` 现在从 ROUTE 的 `tasks`/`groups` 读取边界，并用 `bench/online/report.js` 同样校验样本完整性。
+上面的命令跑双组配对；`FLOW_GROUP=flow` 或 `FLOW_GROUP=builtin` 只跑一臂，`FLOW_ONLY` 只跑一个任务。`report.js` 现在从 ROUTE 的 `tasks`/`groups` 读取边界并校验样本完整性。
 
 合成窗口测试和真实应用测试都会消耗模型额度。需要可用的 DSH 官方模型凭证。脚本建立临时 DSH_HOME，由 DSH 自带的凭证服务读取既有配置。测试的模型会看见合成窗口内容和临时应用路径。合成窗口每次限制 60 秒、8 次外层工具调用和 14 次模型请求，超限会取消。使用空的只读工作目录，不修改用户的 DSH 配置。下列命令运行 48 次真实任务。建议先将 `FLOW_TRIALS` 设为 1。可选 `stream` 和 `mixed` 分别对应之前的两套四任务配置。
 
