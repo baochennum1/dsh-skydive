@@ -9,7 +9,8 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "bench:macos": "bash bench/macos.sh",
-    "bench:online": "bash bench/online/run.sh"
+    "bench:online": "bash bench/online/run.sh",
+    "bench:apps": "bash bench/apps/run.sh"
   },
   "main": "./src/plugin.js",
   "exports": {

@@ -12,6 +12,13 @@ Use the current frame for numeric targets. Coordinates are in thousandths
 of the target window. Omit mode for a preview. Choose `background` for authorized input,
 and use `drive` only with explicit permission for foreground input.
 
+For long forms, use `query` to select literal alternatives such as `AXCheckBox|AXTextField`.
+To verify a binary checkbox use `expect Alerts = 1` (on) or `expect Alerts = 0` (off).
+For plain-text-only paragraph editors, inspect the document first. Use `replace-lines [["old","new"]]`
+on fully selected paragraphs to retain all other lines and verify changes before an authorized save.
+Never replace a selection containing hidden, formatted or ambiguous content. Use `paste-json`
+for explicitly requested multiline plain text. Check for unintended changes and verify saved state.
+
 Use `task` with a goal and no plan for adaptive work. Give a narrow goal and an independent visible success
 condition in `until`. Start with one burst. Allow more rounds only if the condition is
 reliable. The tool can dispatch before generation finishes. Stop on a refusal, ambiguous

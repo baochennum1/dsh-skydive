@@ -24,9 +24,13 @@ export function request(spec, app, group) {
     : '只用 cua_flow，app="'+app.selector+'"，mode=background。已明确控件标签时直接用一次 act 的 plan 换行组合所有已知动作（包括最后的按钮），省去预读。需要读数时先 observe。find 唯一文字触发按钮，fill 字段名 = 值，check 标签打开，uncheck 标签关闭。也可以用 task 加 goal、until、rounds=5 进行动态操作。'
   const input = spec.task === 'writer'
     ? (group === 'builtin' ? '用 await a.pressKey("a",["command"])、await a.paste(含换行的字符串)、await a.pressKey("s",["command"])。' :
-      '用一个 act 含三行指令，key cmd+a，paste-json "用反斜杠n分隔五行的JSON字符串"，key cmd+s。保存前不设 until。可传 query=AXTextArea 精简返回。')
+      '先 observe 传 query=AXTextArea。再用一次 act（query=AXTextArea），三行分别为 key cmd+a、replace-lines [["完整旧行","完整新行"],["另一旧行","另一新行"]]、key cmd+s。只写需要变更的三对完整行，程序保留其他段落，核对粘贴结果后再保存。不要设 until。')
     : '优先用控件树默认动作和设置字段值，不用键盘。菜单和页面变更后重新定位控件。合并可确定的步骤，控件优先使用 invoke，最终读回核对。'
-  return `只操作临时 ${app.name} 进程 ${app.selector} 的可见窗口。${spec.goal}${operation}${input}均需后台操作，每次都用 await。禁止系统输入、截图、其他应用、文件 API、网络和外部命令。验证完成只回答 DONE，遇阻回答 BLOCKED。`
+  const tip = spec.task === 'writer' ? '正文保存并核对一次即可，不重载，不关闭窗口。' :
+    group === 'builtin' ? '可用正则按角色与标签从最新树提取编号，把切换页面、编辑和验证合并在同一段代码中。' :
+    spec.task === 'settings' ? '优先用一次 act 串联 find 菜单名、各 check 或 uncheck 和 expect 标签 = 1 或 0。传 query=AXCheckBox，省略 until。' :
+    '使用 find 调用唯一的菜单控件，在修改框用一个 act 按标签填写两项并触发保存。工具已返回操作后的界面。'
+  return `只操作临时 ${app.name} 进程 ${app.selector} 的可见窗口。${spec.goal}${operation}${input}${tip}均需后台操作，每次都用 await。禁止系统输入、截图、其他应用、文件 API、网络和外部命令。验证完成只回答 DONE，遇阻回答 BLOCKED。`
 }
 
 export function checkDocument(xml, expected) {

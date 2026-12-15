@@ -16,10 +16,11 @@ test('package identity, DSH patch and install instructions agree', () => {
 })
 
 test('published benchmark reports recompute from every recorded trial', () => {
-  const files = readdirSync(new URL('../bench/online/', import.meta.url)).filter(file => file.endsWith('.json'))
+  const files = ['online', 'apps'].flatMap(dir =>
+    readdirSync(new URL('../bench/' + dir, import.meta.url)).filter(file => file.endsWith('.json')).map(file => dir + '/' + file))
   assert.ok(files.length)
   for (const file of files) {
-    const data = JSON.parse(read('bench/online/' + file))
+    const data = JSON.parse(read('bench/' + file))
     for (const row of data.rows) {
       assert.equal(row.success, score(row, row).success)
       assert.equal(row.firstMs === null, row.inputs.length === 0)
