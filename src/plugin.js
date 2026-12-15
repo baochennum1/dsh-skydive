@@ -41,6 +41,11 @@ function render(_, value) {
 
 export function apply(ctx, config = {}) {
   const route = config.planner
+  const voice = config.voice === true && process.platform === 'darwin'
+  const schema = voice ? { ...parameters, properties: {
+    ...parameters.properties, op: { ...parameters.properties.op, enum: [...parameters.properties.op.enum, 'voice'],
+      description: 'Use voice only upon explicit user request for the local voice panel, with an exact app and windowId. Omit other options except mode (preview or background).' },
+  } } : parameters
   if (route !== undefined && (!route || typeof route.provider !== 'string' || !route.provider ||
       typeof route.model !== 'string' || !route.model)) throw new Error('planner requires provider and model')
   const active = new Map()
@@ -62,15 +67,17 @@ export function apply(ctx, config = {}) {
       content: readFileSync(new URL('../SKILL.md', import.meta.url), 'utf8') })
   })
   ctx.tools.register({
-    name: 'cua_flow', parameters, output: { schema: {}, render },
+    name: 'cua_flow', parameters: schema, output: { schema: {}, render },
     description: 'Operate one window. For settings, forms or plain-text line edits use one apply with app, mode=background and structured labels (menu, path, fields, enable, disable, submit), or replacements alone for select-all, edit and save on Mac. If any value, label or result depends on reading the screen, start with task and describe the entire goal. Never guess labels or translate them. Prefer invoke over click. Combine known field edits and the final button. Only for fully known labels and values use ONE call {"op":"act","app":"…","mode":"background","plan":"fill Name = Sam\\ncheck Alerts\\nfind Apply","until":"visible success text"}. Include the final button. For all dynamic tasks use ONE call {"op":"task","app":"…","mode":"background","goal":"…","until":"visible success text","rounds":4}. Never combine goal and plan. Read the returned tree. Never repeat a completed action.',
     async execute(args, exec) {
       const { agent } = exec
       if (!agent || exec.host) throw new Error('A local DSH agent is required')
       const operation = args?.op
       args = compile(args)
-      validate(args)
+      const panel = voice && operation === 'voice'
+      if (!panel) validate(args)
       if (exec.parent && ctx.tools.get('run_code', agent)) {
+        if (panel) throw new Error('Use the voice panel from the standard preset')
         const url = JSON.stringify(new URL('./ptc.js', import.meta.url).href)
         return { status: 'ptc', instruction: 'Initialize once in run_code, then call await flow(args). No input was dispatched.',
           code: 'var { connectFlow } = await import(' + url + '); var flow = connectFlow(() => tools)' }
@@ -99,7 +106,9 @@ export function apply(ctx, config = {}) {
         }
         driver.snapshot = snapshots.get(agent) ?? new Snapshot()
         snapshots.set(agent, driver.snapshot)
-        entry.promise = driver.execute(args, signal, stats)
+        entry.promise = panel
+          ? import('./voice/session.js').then(mod => mod.voiceSession(args, driver, signal, stats))
+          : driver.execute(args, signal, stats)
         const result = await entry.promise
         status = result.status ?? 'ok'
         return result

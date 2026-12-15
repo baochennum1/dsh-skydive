@@ -4,7 +4,7 @@ import vm from 'node:vm'
 import { apply } from '../src/plugin.js'
 import { fixture, output, finish } from './fixture.js'
 
-function harness({ raw = false, planner } = {}) {
+function harness({ raw = false, planner, config } = {}) {
   const d = fixture(), listeners = {}, entries = new Map(), questions = [], requests = []
   const programs = []
   const name = raw ? 'cua' : 'cua_run_code'
@@ -50,7 +50,7 @@ function harness({ raw = false, planner } = {}) {
   const step = { declares: tool => entries.get(tool.name) === tool }
   const agent = { session: { id: 'one' }, model: { current: () => ({ provider: 'dsh', model: 'tiny' }) } }
   const exec = { agent, signal: new AbortController().signal, toolStep: step }
-  apply(ctx)
+  apply(ctx, config)
   const tool = entries.get('cua_flow')
   return { d, programs, tool, entries, questions, requests, services, shutdown, listeners, agent,
     call: (args, overrides) => tool.execute(args, { ...exec, ...overrides }) }
@@ -210,4 +210,17 @@ test('same-turn replays through a different verb stop at the post-action frame',
   h.listeners['agent/turn-stopping']({ agent: h.agent })
   assert.equal((await h.call(args)).status, 'dispatched')
   assert.equal(h.d.calls.filter(c => c.method === 'invoke').length, 3)
+})
+
+test('voice is opt-in per instance and a model cannot prefill text or choose system input', async () => {
+  const enabled = harness({ config: { voice: true } })
+  const disabled = harness()
+  for (const instance of [enabled, disabled]) {
+    assert.equal(instance.tool.parameters.properties.op.enum.includes('voice'),
+      instance === enabled && process.platform === 'darwin')
+    for (const patch of [{ goal: 'save' }, { mode: 'drive' }]) {
+      await assert.rejects(instance.call({ op: 'voice', app: 'Fixture', windowId: 'main', ...patch }), /Invalid operation|Voice requires/)
+    }
+    assert.equal(instance.d.calls.length, 0)
+  }
 })
