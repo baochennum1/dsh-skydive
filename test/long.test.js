@@ -3,6 +3,7 @@ import test from 'node:test'
 import { guardExecution } from '../bench/long/host.js'
 import { dataFor, judge, longTasks, request } from '../bench/long/tasks.js'
 import { suites } from '../bench/online/cases.js'
+import { report } from '../bench/online/report.js'
 
 test('long tasks have independent goals, a shared boundary and a report suite', () => {
   assert.deepEqual(suites.long, longTasks)
@@ -36,6 +37,23 @@ test('2048 verification uses the independently stored score on the game page onl
   assert.equal(judge(spec, { task: 'game2048', url: 'https://2048game.com/', score: 100 }).correct, true)
   assert.equal(judge(spec, { task: 'game2048', url: 'https://2048game.com/', score: 99 }).correct, false)
   assert.equal(judge(spec, { task: 'game2048', url: 'https://example.test/', score: 500 }).correct, false)
+  const long = dataFor('game2048long', 0)
+  assert.equal(long.target, 10000)
+  assert.match(long.goal, /10000 分/)
+  assert.equal(judge(long, { task: 'game2048long', url: 'https://2048game.com/', score: 10000 }).correct, true)
+  assert.equal(judge(long, { task: 'game2048long', url: 'https://2048game.com/', score: 9999 }).correct, false)
+  assert.equal(judge(long, { task: 'game2048long', url: 'https://example.test/', score: 20000 }).correct, false)
+})
+
+test('a focused long run reports only the tasks and groups recorded in its route', () => {
+  const log = ['ROUTE ' + JSON.stringify({ suite: 'long', repetitions: 1, tasks: ['game2048long'], groups: ['flow'] })]
+  log.push('TRIAL ' + JSON.stringify({ group: 'flow', task: 'game2048long', pair: 1, firstMs: 100, totalMs: 200,
+    inputs: ['pressKey'], reads: 1, tools: ['cua_flow'], models: 1, plans: 0, ops: ['act'], errors: [],
+    end: 'completed', claimed: true, verified: true, correct: true, attempts: 1, mistakes: 0, adherent: true, success: true }))
+  const data = report(log.join('\n'))
+  assert.deepEqual(Object.keys(data.byTask), ['game2048long'])
+  assert.equal(data.all.flow.successes, 1)
+  assert.equal(data.all.builtin.trials, 0)
 })
 
 function guard(exec, { group = 'flow', ...overrides } = {}) {

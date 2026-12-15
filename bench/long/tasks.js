@@ -1,6 +1,6 @@
 // Long-horizon browser tasks. The goals describe outcomes only; the verifier
 // reads the page through an independent DevTools connection.
-export const longTasks = ['images', 'game2048']
+export const longTasks = ['images', 'game2048', 'game2048long']
 
 export function dataFor(task, i = 0) {
   if (task === 'images') {
@@ -10,11 +10,14 @@ export function dataFor(task, i = 0) {
       goal: `在必应图片中搜索「${query}」，从搜索结果的缩略图中点开一张图片，并停留在能看到大图的图片详情视图。不要下载或保存文件，也不要打开其他网站。`,
     }
   }
-  if (task === 'game2048') {
-    const target = 100
+  if (['game2048', 'game2048long'].includes(task)) {
+    const target = task === 'game2048long' ? 10000 : 100
+    const pace = task === 'game2048long'
+      ? '这会是一场很长的游戏，请持续操作直到分数达到目标，不要中途停止。'
+      : ''
     return {
-      task, target, start: 'https://2048game.com/',
-      goal: `在这个 2048 页面中用方向键或页面允许的控件移动方块，使分数达到至少 ${target} 分。不要刷新页面，也不要打开其他网站。达到目标后停在游戏页面并核对分数。`,
+      task, target, host: '2048game.com', start: 'https://2048game.com/',
+      goal: `在这个 2048 页面中用方向键或页面允许的控件移动方块，使分数达到至少 ${target} 分。不要刷新页面，也不要打开其他网站。达到目标后停在游戏页面并核对分数。${pace}`,
     }
   }
   throw new Error('Unknown long task: ' + task)
@@ -69,8 +72,9 @@ export function judge(spec, state) {
       query === spec.query.toLowerCase() && detail && loaded
     return { correct, query, view, detail, loaded, bigImages: state.bigImages.length, url: state.url }
   }
-  if (spec.task === 'game2048') {
-    const onPage = /(^|\.)2048game\.com$/i.test(new URL(state.url).hostname)
+  if (['game2048', 'game2048long'].includes(spec.task)) {
+    const hostname = new URL(state.url).hostname.toLowerCase()
+    const onPage = hostname === spec.host || hostname.endsWith('.' + spec.host)
     const correct = onPage && state.score >= spec.target
     return { correct, score: state.score, best: state.best, tiles: state.tiles?.length ?? 0, over: state.over, url: state.url }
   }

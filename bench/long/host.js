@@ -47,9 +47,11 @@ export function apply(ctx) {
   const route = ctx.agentDefaultModel.currentSelection()
   assert.equal(route.provider, 'deepseek-official')
   const repetitions = Number(process.env.FLOW_TRIALS ?? 1)
-  assert.ok(Number.isInteger(repetitions) && repetitions >= 1 && repetitions <= 3)
+  assert.ok(Number.isInteger(repetitions) && repetitions >= 1 && repetitions <= 6)
   const timeout = Number(process.env.FLOW_TIMEOUT ?? 180000)
-  assert.ok(Number.isInteger(timeout) && timeout >= 30000 && timeout <= 300000)
+  assert.ok(Number.isInteger(timeout) && timeout >= 30000 && timeout <= 1800000)
+  const groupFilter = process.env.FLOW_GROUP
+  assert.ok(!groupFilter || ['builtin', 'flow'].includes(groupFilter), 'FLOW_GROUP must be builtin or flow')
   let current, observer, app
   measure(ctx, () => current, inputs, { tools: Number(process.env.FLOW_TOOLS ?? 80), models: Number(process.env.FLOW_MODELS ?? 120) })
   ctx.on('user-questions/request', async (req, next) => {
@@ -99,19 +101,26 @@ export function apply(ctx) {
 
   async function waitUnlocked() {
     const deadline = performance.now() + 120000
+    let lastError
     while (performance.now() < deadline) {
       try {
-        if ((await send('cua_flow', { op: 'status' })).caps.sessionLocked === false) return
-      } catch {}
+        const status = await send('cua_flow', { op: 'status' })
+        if (status.caps?.sessionLocked === false) return
+        lastError = new Error('Desktop is locked')
+      } catch (error) {
+        lastError = error
+        console.log('UNLOCK ' + error.message)
+        if (!/locked|unlocked|SESSION_LOCKED/i.test(error.message)) throw error
+      }
       await delay(1000)
     }
-    throw new Error('Desktop stayed locked')
+    throw lastError ?? new Error('Desktop stayed locked')
   }
 
   async function trial(group, spec, pair) {
     const obs = await ctx.agents.create({ sessionId: randomUUID(), meta: { cwd: process.cwd() } })
     observer = obs.agent
-    let owner, timer, failure
+    let owner, timer, progress, failure
     try {
       await waitUnlocked()
       app = await launchBrowser(join(work, randomUUID()), spec)
@@ -130,6 +139,15 @@ export function apply(ctx) {
         content: [{ type: 'text', text: request(spec, app, group) }] }
       timer = setTimeout(() => agent.cancel({ kind: 'hook', reason: 'trial timeout' }), timeout)
       current = { agent, row, task: spec.task, receipt: '__long_receipt_absent__', spec, start: performance.now() }
+      progress = setInterval(async () => {
+        if (!current || current.agent !== agent || !app) return
+        try {
+          const state = await readState(app.cdp, spec)
+          console.log('PROGRESS ' + JSON.stringify({ group, task: spec.task, pair,
+            elapsedMs: Math.round(performance.now() - current.start), score: state?.score ?? null }))
+        } catch {}
+      }, 15000)
+      progress.unref?.()
       agent.followup(message)
       await agent.whenIdle()
       row.totalMs = Math.round(performance.now() - current.start)
@@ -147,6 +165,7 @@ export function apply(ctx) {
       failure = e
     } finally {
       clearTimeout(timer)
+      clearInterval(progress)
       current = undefined
       const cleanup = []
       try { await owner?.dispose() } catch (e) { cleanup.push(e) }
@@ -162,13 +181,14 @@ export function apply(ctx) {
     const only = process.env.FLOW_ONLY
     const tasks = only ? longTasks.filter(task => task === only) : longTasks
     assert.ok(tasks.length, 'Unknown FLOW_ONLY task')
+    const groups = groupFilter ? [groupFilter] : ['builtin', 'flow']
     console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions, suite: 'long',
-      tasks, timeout, natural: true }))
+      tasks, timeout, natural: true, ...(groupFilter ? { groups } : {}) }))
     const start = Number(process.env.FLOW_START_PAIR ?? 1)
     assert.ok(Number.isInteger(start) && start >= 1 && start <= repetitions)
     for (let i = start - 1; i < repetitions; i++) {
       for (const [j, task] of tasks.entries()) {
-        const order = (i + j) % 2 ? ['flow', 'builtin'] : ['builtin', 'flow']
+        const order = groupFilter ? groups : (i + j) % 2 ? ['flow', 'builtin'] : ['builtin', 'flow']
         for (const group of order) await trial(group, dataFor(task, i), i + 1)
       }
     }

@@ -3,7 +3,7 @@ export const suites = {
   stream: ['form', 'prefs', 'lookup', 'route'],
   mixed: ['form', 'prefs', 'keep', 'review'],
   release: ['form', 'prefs', 'lookup', 'route', 'keep', 'review'],
-  long: ['images', 'game2048'],
+  long: ['images', 'game2048', 'game2048long'],
 }
 
 export function trial(task, i, suite = 'stream') {
