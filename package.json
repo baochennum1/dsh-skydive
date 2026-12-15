@@ -3,6 +3,24 @@
   "version": "0.1.0",
   "description": "Window-scoped streaming computer use for DeepSeek Harness",
   "type": "module",
-  "engines": { "node": ">=22" },
-  "scripts": { "test": "node --test test/*.test.js" }
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "main": "./src/plugin.js",
+  "exports": {
+    ".": "./src/plugin.js"
+  },
+  "files": [
+    "src",
+    "SKILL.md",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
 }

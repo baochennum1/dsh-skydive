@@ -1,0 +1,93 @@
+import { readFileSync } from 'node:fs'
+import { grammar } from './commands.js'
+import { createDriver } from './dsh.js'
+import { metrics, report, run, validate } from './run.js'
+
+export const name = 'dsh-cua-flow'
+export const inject = ['tools', 'agents']
+
+const string = description => ({ type: 'string', description })
+const parameters = {
+  type: 'object', required: ['op'], additionalProperties: false,
+  properties: {
+    op: { type: 'string', enum: ['status', 'apps', 'windows', 'observe', 'watch', 'act', 'task', 'history', 'stop'] },
+    app: string('Application selector for windows/observe/watch/act/task. DSH may launch it after approval.'),
+    windowId: string('Explicit DSH window ID. Omit only with one visible window.'),
+    query: string('Filter AX lines or search installed apps.'),
+    frame: string('Prior frame for change detection or stale input rejection.'),
+    mode: { type: 'string', enum: ['preview', 'guide', 'background', 'drive'],
+      description: 'Preview by default. Background sends app input. Drive requests DSH system input where supported.' },
+    plan: string('act only. ' + grammar),
+    goal: string('task only. Natural language goal, sent with the selected window to the configured DSH model.'),
+    until: string('Verify a visible AX substring. Skip input if already present.'),
+    timeoutMs: { type: 'integer', description: 'Per observation wait, 1..15000 ms.' },
+    rounds: { type: 'integer', description: 'Planner bursts, 1..6. Multiple require until.' },
+    vision: { type: 'boolean', description: 'Include a DSH window screenshot. Off by default.' },
+  },
+}
+
+function render(_, value) {
+  const { image, ...result } = value
+  return [{ type: 'text', text: JSON.stringify(result) }, ...(image ? [image] : [])]
+}
+
+export function apply(ctx, config = {}) {
+  const route = config.planner
+  if (route !== undefined && (!route || typeof route.provider !== 'string' || !route.provider ||
+      typeof route.model !== 'string' || !route.model)) throw new Error('planner requires provider and model')
+  const active = new Map()
+  const handles = new WeakMap()
+  const history = new WeakMap()
+  const shutdown = new AbortController()
+  const cancel = agent => active.get(agent)?.controller.abort(new Error('Computer use stopped'))
+  ctx.on('agent/disposed', ({ agent }) => cancel(agent))
+  ctx.effect(() => async () => {
+    shutdown.abort()
+    await Promise.allSettled([...active.values()].map(v => v.promise))
+  }, 'cua-flow.shutdown')
+  ctx.inject(['skills'], scope => {
+    scope.skills.register({ name: 'cua-flow', provider: name, source: 'runtime',
+      description: 'Stream desktop actions, watch a window and verify a multi-step UI task with cua_flow.',
+      content: readFileSync(new URL('../SKILL.md', import.meta.url), 'utf8') })
+  })
+  ctx.tools.register({
+    name: 'cua_flow', parameters, output: { schema: {}, render },
+    description: 'Fast window-scoped computer use. Observe for AX IDs and a frame, act on a short plan, watch for changes, or task for streamed planning. Verify effects with until. Never replay uncertain input.',
+    async execute(args, exec) {
+      const { agent } = exec
+      if (!agent || exec.host) throw new Error('A local DSH agent is required')
+      validate(args)
+      if (args.op === 'history') return { runs: history.get(agent) ?? [] }
+      if (args.op === 'stop') {
+        const stopping = active.has(agent)
+        cancel(agent)
+        return { stopping }
+      }
+      if (active.has(agent)) throw new Error('Another desktop operation is running for this agent')
+      const controller = new AbortController()
+      const signal = AbortSignal.any([exec.signal, controller.signal, shutdown.signal, AbortSignal.timeout(120000)])
+      const stats = metrics()
+      const started = performance.now()
+      const entry = { controller }
+      active.set(agent, entry)
+      let status = 'failed'
+      try {
+        const retained = handles.get(agent) ?? new Map()
+        handles.set(agent, retained)
+        entry.promise = run(args, createDriver(ctx, exec, route, retained), signal, stats)
+        const result = await entry.promise
+        status = result.status ?? 'ok'
+        return result
+      } catch (error) {
+        if (signal.aborted || /STALE_APP|APP_ACCESS|UNKNOWN_TOOL|NATIVE_|CONNECTION|SESSION_LOCKED/.test(error.message)) handles.delete(agent)
+        if (signal.aborted) throw signal.reason
+        throw new Error(`${error.message} (${stats.dispatched} acknowledged inputs. Inspect before retrying.)`)
+      } finally {
+        active.delete(agent)
+        stats.totalMs = performance.now() - started
+        const record = { op: args.op, status: signal.aborted ? 'cancelled' : status, ...report(stats) }
+        history.set(agent, [...(history.get(agent) ?? []).slice(-19), record])
+      }
+    },
+  })
+}

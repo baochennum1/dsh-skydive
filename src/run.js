@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { isEnd, limits, parsePlan, shortcut } from './commands.js'
+import { connect } from './connection.js'
 import { decode } from './stream.js'
 import { contains, publicFrame, resolve, Surface } from './surface.js'
 
@@ -58,16 +59,6 @@ async function* planSteps(driver, request, signal, stats) {
   }
 }
 
-async function openWindow(args, call, caps) {
-  const { appHandle } = await call('getApp', { selector: args.app })
-  if (!appHandle) throw new Error('Application access unavailable')
-  if (args.windowId && args.op !== 'windows') return { appHandle, windowId: args.windowId, caps }
-  const windows = await call('listWindows', { appHandle })
-  const visible = windows.filter(w => w.isOnScreen)
-  if (args.op === 'windows' || visible.length !== 1) return { windows }
-  return { appHandle, windowId: visible[0].windowId, caps }
-}
-
 export async function run(args, driver, signal, stats = metrics()) {
   const start = now()
   const trace = []
@@ -90,12 +81,10 @@ export async function run(args, driver, signal, stats = metrics()) {
     return { ...result, trace, metrics: report(stats) }
   }
   validate(args)
-  const caps = await call('getCapabilities')
-  if (args.op === 'status') return finish({ caps, transport: driver.transport })
-  if (caps.sessionLocked !== false) throw new Error('An unlocked desktop is required')
-  if (args.op === 'apps') return finish({ apps: args.query
-    ? await call('findApps', { query: args.query }) : await call('listApps') })
-  const target = await openWindow(args, call, caps)
+  const target = driver.connect ? await driver.connect(args, signal, stats) : await connect(args, call)
+  signal.throwIfAborted()
+  if (args.op === 'status') return finish({ caps: target.caps, transport: driver.transport })
+  if (args.op === 'apps') return finish({ apps: target.apps })
   if (target.windows) return finish({ windows: target.windows, status: args.op === 'windows' ? 'listed' : 'select-window' })
   const { windowId } = target
   const surface = new Surface(call, target, signal, stats, args.vision)
