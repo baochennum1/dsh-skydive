@@ -7,7 +7,8 @@ type TEXT | paste TEXT | paste-json JSON_STRING | set ID TEXT | select ID TEXT |
 replace-lines [["OLD LINE","NEW LINE"],...] on fully selected plain text only
 show | activate | wait MS (1..2000) | expect VISIBLE_TEXT | expect CHECKBOX_LABEL = 0|1 | refresh | done
 IDs are from [ID] in the current accessibility tree. Labels are exact full control titles without quotes.
-Text is literal after one space. Use paste-json for a JSON string with line breaks.
+Text is literal after one space on the same line. Never put a raw line break inside a command.
+For several lines of text use one paste-json command with a JSON string, for example paste-json "line1\\nline2".
 Use refresh to end a burst and request another observation. Use done to request verification.`
 
 export const grammar = plannerGrammar

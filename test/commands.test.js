@@ -79,3 +79,10 @@ test('the streamed planner grammar exposes exact labels and paragraph replacemen
 test('invalid streamed lines report the line number and excerpt', async () => {
   await assert.rejects(read([delta('find Increment\nclick 2000 1\n'), finish]), /line 2: click 2000 1/)
 })
+
+test('the planner grammar keeps commands on one line and points multiline text at paste-json', () => {
+  assert.match(grammar, /Never put a raw line break inside a command/)
+  assert.match(grammar, /paste-json "line1\\nline2"/)
+  assert.ok(grammar.includes('replace-lines'))
+  assert.equal(command('paste-json "line1\\nline2"').text, 'line1\nline2')
+})

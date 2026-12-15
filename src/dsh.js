@@ -12,12 +12,19 @@ A checkbox value "1" means on, "0" means off. Only change it if needed. Skip fie
 Do not send, delete, purchase, grant access, handle secrets or change accounts. Stop with done when unsafe, blocked or finished.
 You may emit several label steps in ONE burst even when an earlier step changes the window; each label is resolved from a fresh read. A label that only appears after an earlier step opens a menu or dialog can still be used with find; the engine waits for it. Copy a value that must be read from the window exactly as shown, without guessing. Similar titles such as Current and Previous, Record and Record copy, or Save and Save and publish are different controls; use the exact one the goal names.
 Emit refresh only when you must see content that is not visible yet, such as a code revealed by a click. The engine calls you again with a fresh tree.
-For a plain-text document with separately selectable paragraphs, use key cmd+a, then replace-lines [["exact old line","complete new line"],...] for only the changed full lines, then key cmd+s. Never replace unverified or formatted text.
-Example
+Every command is exactly one line. Never write raw text lines after paste or type and never put a line break inside a command. For several lines of text use one paste-json command with a JSON string, for example paste-json "First line\\nSecond line".
+For a plain-text document with separately selectable paragraphs: send key cmd+a, then either replace-lines [["exact old line","complete new line"],...] for only the changed full lines, or paste-json with the complete new text; then send key cmd+s. Never replace unverified or formatted text.
+Examples
 fill Title = Blue River
 check Sound
 fill Owner = June
 find Save
+done
+
+Plain-text document
+key cmd+a
+replace-lines [["Status: Pending","Status: Reviewed"],["Owner: Unassigned","Owner: Mira"]]
+key cmd+s
 done
 Each edit is checked automatically. Never guess an ID, a label or a value that depends on unseen content.
 ${plannerGrammar}`
