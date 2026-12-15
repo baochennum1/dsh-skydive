@@ -1,6 +1,15 @@
 const now = () => performance.now()
 const debug = process.env.FLOW_DEBUG === '1'
 
+// Record the top-level op each cua_flow call requested; malformed arguments count as invalid.
+function flowOp(args) {
+  let value = args
+  if (typeof args === 'string') {
+    try { value = JSON.parse(args) } catch { return 'invalid' }
+  }
+  return typeof value?.op === 'string' ? value.op : 'invalid'
+}
+
 export function measure(ctx, getCurrent, inputs, limits = { models: 14, tools: 8 }) {
   ctx.on('cua/operation-submit', e => {
     const current = getCurrent()
@@ -27,6 +36,8 @@ export function measure(ctx, getCurrent, inputs, limits = { models: 14, tools: 8
     const { row, agent } = current
     if (e.type === 'tool/call') {
       row.tools.push(e.data.name)
+      row.ops ??= []
+      if (e.data.name === 'cua_flow') row.ops.push(flowOp(e.data.arguments))
       if (row.tools.length > limits.tools) agent.cancel({ kind: 'hook', reason: 'tool limit' })
       if (debug) console.log('tool', e.data.name, e.data.arguments.slice(0, 650))
     }

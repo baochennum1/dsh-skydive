@@ -17,7 +17,14 @@ function timing(values) {
     p90: sorted[Math.ceil(.9 * n) - 1] ?? null }
 }
 
+function opCounts(rows) {
+  const counts = {}
+  for (const row of rows) for (const op of row.ops ?? []) counts[op] = (counts[op] ?? 0) + 1
+  return counts
+}
+
 export function summarize(rows) {
+  const hasOps = rows.some(r => Array.isArray(r.ops))
   return Object.fromEntries(['builtin', 'flow'].map(group => {
     const data = rows.filter(r => r.group === group)
     const count = fn => data.filter(fn).length
@@ -25,7 +32,8 @@ export function summarize(rows) {
       verified: count(r => r.success && r.verified && r.claimed),
       falseDone: count(r => r.claimed && !r.correct), mistakes: count(r => r.mistakes),
       firstMs: timing(data.map(r => r.firstMs)), totalMs: timing(data.map(r => r.totalMs)),
-      tools: timing(data.map(r => r.tools.length)), models: timing(data.map(r => r.models)) }]
+      tools: timing(data.map(r => r.tools.length)), models: timing(data.map(r => r.models)),
+      ...(hasOps ? { ops: opCounts(data), plans: timing(data.map(r => r.plans)) } : {}) }]
   }))
 }
 

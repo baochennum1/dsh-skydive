@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { measure } from '../bench/online/measure.js'
 import { score, summarize, report } from '../bench/online/report.js'
 import { prompt, trial } from '../bench/online/cases.js'
 
@@ -50,4 +52,59 @@ test('the release suite retains all pairs, including incomplete attempts', () =>
   assert.equal(data.all.flow.trials, 6)
   assert.equal(data.all.builtin.successes, 5)
   assert.equal(data.pairedSuccess.flow.trials, 5)
+})
+
+test('measure records actual cua_flow ops from call arguments and counts planner requests', () => {
+  const handlers = {}, cancelled = []
+  const session = { id: 'session-1' }
+  const agent = { id: 'agent-1', session, cancel: reason => cancelled.push(reason) }
+  const row = { tools: [], models: 0, plans: 0, inputs: [], reads: 0, errors: [], end: 'missing', claimed: false, verified: false }
+  measure({ on: (event, fn) => { handlers[event] = fn } }, () => ({ agent, row, start: 0 }),
+    new Set(['invoke']), { models: 8, tools: 8 })
+  const call = (name, args) => handlers['session/event'](session, { type: 'tool/call', data: { name, arguments: args } })
+  call('cua_flow', JSON.stringify({ op: 'observe', app: 'demo' }))
+  call('cua_flow', JSON.stringify({ op: 'apply', app: 'demo' }))
+  call('cua_run_code', JSON.stringify({ code: 'await tools.cua({})' }))
+  call('cua_flow', JSON.stringify({ app: 'demo' }))
+  call('cua_flow', '{bad json')
+  assert.deepEqual(row.ops, ['observe', 'apply', 'invalid', 'invalid'])
+  assert.deepEqual(row.tools, ['cua_flow', 'cua_flow', 'cua_run_code', 'cua_flow', 'cua_flow'])
+  const stream = system => handlers['llm/stream']({ sessionId: 'session-1', system }, () => {})
+  stream('Operate only the selected window for the supplied goal.')
+  stream('You are a general assistant.')
+  assert.equal(row.models, 2)
+  assert.equal(row.plans, 1)
+  assert.deepEqual(cancelled, [])
+})
+
+test('the plans counter still matches the planner system prompt used by cua_flow', () => {
+  const source = readFileSync(new URL('../src/dsh.js', import.meta.url), 'utf8')
+  const system = source.match(/const system = `([\s\S]*?)`\s*\n/)?.[1] ?? ''
+  assert.ok(system.startsWith('Operate only'), 'planner prompt prefix changed; update the plans counter in bench/online/measure.js')
+})
+
+test('ops stay per trial and are summarized only when a run recorded them', () => {
+  const log = ['ROUTE ' + JSON.stringify({ suite: 'apps', repetitions: 1 })]
+  for (const task of ['writer', 'settings', 'bookmarks']) {
+    for (const group of ['builtin', 'flow']) {
+      const ops = group === 'flow' ? (task === 'writer' ? ['observe', 'apply'] : ['apply']) : []
+      log.push('TRIAL ' + JSON.stringify({ group, task, pair: 1, firstMs: 100, totalMs: 200, inputs: ['invoke'], reads: 0,
+        tools: group === 'flow' ? ['cua_flow', 'cua_flow'] : ['cua_run_code'], ops, models: 2,
+        plans: group === 'flow' && task === 'writer' ? 1 : 0, errors: [], end: 'completed', claimed: true,
+        verified: true, correct: true, attempts: 1, mistakes: 0, adherent: true, success: true }))
+    }
+  }
+  const data = report(log.join('\n'))
+  assert.deepEqual(data.rows.find(r => r.group === 'flow' && r.task === 'writer').ops, ['observe', 'apply'])
+  assert.deepEqual(data.all.flow.ops, { observe: 1, apply: 3 })
+  assert.deepEqual(data.all.builtin.ops, {})
+  assert.deepEqual(data.byTask.writer.flow.ops, { observe: 1, apply: 1 })
+  assert.deepEqual(data.pairedSuccess.flow.ops, { observe: 1, apply: 3 })
+  assert.deepEqual(data.all.flow.plans, { n: 3, median: 0, p90: 1 })
+  assert.equal(data.all.builtin.plans.n, 3)
+
+  const legacy = summarize([{ group: 'flow', tools: ['cua_flow'], models: 1, plans: 0, firstMs: 10, totalMs: 20,
+    success: false, correct: false, claimed: false, mistakes: 0 }]).flow
+  assert.ok(!('ops' in legacy))
+  assert.ok(!('plans' in legacy))
 })

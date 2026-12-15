@@ -7,7 +7,7 @@ import { measure } from '../online/measure.js'
 import { score } from '../online/report.js'
 import { suites } from '../online/cases.js'
 import { launch } from './desktop.js'
-import { dataFor, request, verify } from './tasks.js'
+import { dataFor, promptMode, request, verify } from './tasks.js'
 
 export const name = 'app-bench'
 export const inject = ['agents', 'tools', 'llm', 'agentDefaultModel']
@@ -118,7 +118,7 @@ export function apply(ctx) {
       })
       const { agent } = owner
       const row = { group, task: spec.task, pair, firstMs: null, totalMs: null, inputs: [], reads: 0,
-        tools: [], models: 0, plans: 0, errors: [], end: 'missing', claimed: false, verified: false }
+        tools: [], ops: [], models: 0, plans: 0, errors: [], end: 'missing', claimed: false, verified: false }
       const message = { role: 'user', id: randomUUID(), source: { kind: 'user' },
         content: [{ type: 'text', text: request(spec, app, group) }] }
       timer = setTimeout(() => agent.cancel({ kind: 'hook', reason: 'trial timeout' }), 75000)
@@ -150,7 +150,9 @@ export function apply(ctx) {
     }
   }
   async function main() {
-    console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions, suite: 'apps', workflow: process.env.FLOW_WORKFLOW === '1' }))
+    const mode = promptMode()
+    console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions, suite: 'apps',
+      workflow: mode === 'workflow', ...(mode === 'natural' ? { natural: true } : {}) }))
     const start = Number(process.env.FLOW_START_PAIR ?? 1)
     assert.ok(Number.isInteger(start) && start >= 1 && start <= repetitions)
     for (let i = start - 1; i < repetitions; i++) {

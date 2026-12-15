@@ -18,8 +18,21 @@ export function dataFor(task, i) {
   return { task, original, expected, title, url, goal, receipt }
 }
 
+// FLOW_NATURAL=1 selects the natural-request group (only the shared goal and
+// permission boundary, plus the allowed tool) and takes precedence over
+// FLOW_WORKFLOW. Otherwise FLOW_WORKFLOW=1 selects the workflow group.
+export function promptMode(env = process.env) {
+  if (env.FLOW_NATURAL === '1') return 'natural'
+  return env.FLOW_WORKFLOW === '1' ? 'workflow' : 'standard'
+}
+
 export function request(spec, app, group) {
-  if (group === 'flow' && process.env.FLOW_WORKFLOW === '1') {
+  const mode = promptMode()
+  if (mode === 'natural') {
+    const tool = group === 'flow' ? 'cua_flow' : 'cua_run_code'
+    return `只操作临时 ${app.name} 进程 ${app.selector} 的可见窗口，仅允许使用 ${tool}。${spec.goal}必须后台操作，禁止系统输入、截图、其他应用、文件 API、网络和外部命令。验证完成只回答 DONE，遇阻回答 BLOCKED。`
+  }
+  if (group === 'flow' && mode === 'workflow') {
     const method = {
       writer: '先 observe 用 query="AXTextArea" 读取原文，再一次 apply，仅传 replacements 为要改的三组 [完整旧行,完整新行]，不要传 until。会在全选后替换指定行、核对、按 Cmd+S 保存并返回新树。',
       settings: '直接一次 apply。path 传要进入的菜单名数组，enable 数组和 disable 数组传开关的完整标签，query 传 AXCheckBox。无需预读和 until。读回返回的值。',
