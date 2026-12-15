@@ -2,10 +2,31 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
-import { setTimeout as delay } from 'node:timers/promises'
 
 const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const libre = '/Applications/LibreOffice.app/Contents/MacOS/soffice'
+const ended = child => child.exitCode !== null || child.signalCode !== null
+
+function within(promise, ms) {
+  let timer
+  return Promise.race([
+    promise.then(() => true),
+    new Promise(resolve => { timer = setTimeout(() => resolve(false), ms) }),
+  ]).finally(() => clearTimeout(timer))
+}
+
+// Wait for the process itself to end; SIGKILL is a last resort. The caller
+// only proceeds once the previous app is gone, so the next trial starts clean.
+export async function closeApp(child, { termMs = 3000, killMs = 3000 } = {}) {
+  if (!child || ended(child)) return
+  const exit = new Promise(resolve => child.once('exit', resolve))
+  child.kill('SIGTERM')
+  if (!(await within(exit, termMs)) && !ended(child)) {
+    child.kill('SIGKILL')
+    await within(exit, killMs)
+  }
+  if (!ended(child)) throw new Error('Test application did not exit')
+}
 
 export async function launch(folder, task, data) {
   const profile = join(folder, 'profile')
@@ -40,14 +61,9 @@ export async function launch(folder, task, data) {
       '--window-size=1150,830','about:blank'], { stdio: 'ignore' })
   }
   if (!child.pid) throw new Error('Failed to start test application')
-  const close = async () => {
-    if (child.exitCode === null && !child.signalCode) {
-      child.kill('SIGTERM')
-      for (let i = 0; i < 30 && child.exitCode === null && !child.signalCode; i++) await delay(100)
-      if (child.exitCode === null && !child.signalCode) child.kill('SIGKILL')
-    }
-  }
-  await delay(3300)
-  if (child.exitCode !== null || child.signalCode) throw new Error('Isolated process ended')
+  const exit = new Promise(resolve => { if (ended(child)) resolve(); else child.once('exit', resolve) })
+  const close = () => closeApp(child)
+  await within(exit, 3300)
+  if (ended(child)) throw new Error('Isolated process ended')
   return { folder, profile, selector: String(child.pid), name: office ? 'LibreOffice' : 'Google Chrome', close }
 }

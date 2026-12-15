@@ -59,6 +59,12 @@ export function checkDocument(xml, expected) {
   return lines.length === expected.length && lines.every((line, i) => line === expected[i])
 }
 
+const saveControl = /\bAX(?:MenuButton|Button|MenuItem)\b[^"]*"(?:Save|保存)"(?=\s|=|$)/
+
+export function uniqueSaveControl(line, tree) {
+  return saveControl.test(line) && tree.split('\n').filter(row => saveControl.test(row)).length === 1
+}
+
 export function verify(spec, app, tree) {
   if (spec.task === 'writer') {
     const xml = execFileSync('/usr/bin/unzip', ['-p', join(app.folder, 'Quarterly.odt'), 'content.xml'], { encoding: 'utf8' })
