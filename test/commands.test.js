@@ -20,6 +20,15 @@ test('coordinates, modifiers, literal data, full-plan validation', () => {
   }
 })
 
+test('common key aliases from models map to direction keys', () => {
+  for (const line of ['Left', 'key Left', 'press ArrowLeft', 'pressKey arrowleft']) {
+    assert.deepEqual(command(line), { op: 'key', key: 'left', mods: [] }, line)
+  }
+  assert.deepEqual(command('press ArrowUp'), { op: 'key', key: 'up', mods: [] })
+  assert.deepEqual(command('pressKey cmd+a'), { op: 'key', key: 'a', mods: ['command'] })
+  assert.throws(() => command('Left 2'), /Invalid command/)
+})
+
 test('whole-goal local matching', () => {
   assert.equal(shortcut('向下滚动 2行').dy, -2)
   assert.equal(shortcut('输入“你好”').text, '你好')

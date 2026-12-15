@@ -22,7 +22,11 @@ const modifiers = new Map(Object.entries({
 export function command(line) {
   if (typeof line !== 'string' || !line.trim() || line.length > limits.line ||
       /[\x00-\x1f\x7f\u2028\u2029]/u.test(line)) throw new Error('Invalid command line')
-  const [op, ...args] = line.trimStart().split(' ')
+  const [rawOp, ...args] = line.trimStart().split(' ')
+  const lowerOp = rawOp.toLowerCase()
+  const op = ['press', 'presskey'].includes(lowerOp) ? 'key'
+    : ['left', 'right', 'up', 'down'].includes(lowerOp) && !args.length ? 'key' : rawOp
+  if (op === 'key' && rawOp !== 'key' && !args.length) args.push(rawOp)
   const invalid = () => { throw new Error('Invalid command or arguments. Check the line grammar.') }
   const count = (...sizes) => { if (!sizes.includes(args.length)) invalid() }
   const int = (s, max, min = 0) => {
@@ -71,7 +75,9 @@ export function command(line) {
     case 'key': {
       count(1)
       const parts = args[0].toLowerCase().split('+')
-      const key = parts.pop()
+      const arrow = { arrowleft: 'left', arrowright: 'right', arrowup: 'up', arrowdown: 'down' }
+      const name = parts.pop()
+      const key = arrow[name] ?? name
       const mods = parts.map(k => modifiers.get(k))
       if (mods.includes(undefined) || new Set(mods).size !== mods.length ||
           !/^(?:[a-z0-9._,;\-=/\[\]]|f(?:[1-9]|1[0-9]|20)|enter|return|tab|space|esc|escape|backspace|delete|forwarddelete|up|down|left|right|home|end|pageup|pagedown)$/.test(key)) invalid()
