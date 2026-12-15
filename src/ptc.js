@@ -36,7 +36,7 @@ export function connectFlow(getTools, plan) {
     },
     plan: plan ?? (() => { throw new Error('For model planning use the standard preset or supply a chunk source') }),
   }
-  return async function flow(args) {
+  async function flow(args) {
     validate(args)
     if (args.op === 'history') return { runs: structuredClone(history) }
     if (args.op === 'stop') {
@@ -59,4 +59,27 @@ export function connectFlow(getTools, plan) {
       current = undefined
     }
   }
+
+  // The consumer controls the pace. No queue, polling worker or retained
+  // images remain when the loop exits. Recheck the exact target on each watch.
+  flow.frames = async function* (target, { durationMs = 5000, maxFrames = 12 } = {}) {
+    if (!target || Object.keys(target).some(k => !['app', 'windowId', 'vision', 'screenOnly', 'query'].includes(k))) {
+      throw new Error('Expected a read-only frame target')
+    }
+    if (!Number.isInteger(durationMs) || durationMs < 1 || durationMs > 15000 ||
+        !Number.isInteger(maxFrames) || maxFrames < 1 || maxFrames > 60) throw new Error('Invalid frame limits')
+    const deadline = performance.now() + durationMs
+    const request = { ...target, op: 'observe' }
+    for (let i = 0; i < maxFrames; i++) {
+      const remaining = Math.ceil(deadline - performance.now())
+      if (remaining < 1) return
+      if (i) request.timeoutMs = remaining
+      const next = await flow(request)
+      if (next.status === 'timeout') return
+      if (!next.frame || !next.windowId) throw new Error('Choose exactly one window before streaming')
+      Object.assign(request, { op: 'watch', windowId: next.windowId, frame: next.frame })
+      yield next
+    }
+  }
+  return flow
 }

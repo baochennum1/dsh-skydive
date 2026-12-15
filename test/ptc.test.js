@@ -35,3 +35,25 @@ test('PTC custom stream respects participant confirmation', async () => {
   assert.equal(r.status, 'matched')
   assert.equal((await flow({ op: 'history' })).runs.length, 1)
 })
+
+test('frame stream locks the selected window, suppresses repeats and stops pulling on break', async () => {
+  const d = fixture()
+  const flow = connectFlow(() => ({
+    cua: ({ method, params }) => d.call(method, params, new AbortController().signal),
+  }))
+  const frames = []
+  for await (const view of flow.frames({ app: 'Fixture' }, { durationMs: 500 })) {
+    frames.push(view)
+    if (frames.length === 2) break
+    d.windows.push({ windowId: 'other', isOnScreen: true })
+    d.tree += '\nNew status'
+  }
+  assert.equal(frames.length, 2)
+  assert.equal(frames[1].changed, true)
+  assert.match(frames[1].tree, /New status/)
+  assert.equal(d.calls.filter(c => c.method === 'getState').length, 2)
+  const target = { app: 'Fixture', windowId: 'main' }
+  assert.equal((await Array.fromAsync(flow.frames(target, { durationMs: 20 }))).length, 1)
+  await assert.rejects(flow.frames({ ...target, plan: 'invoke 1' }).next(), /read-only/)
+  await assert.rejects(flow.frames(target, { maxFrames: 120 }).next(), /limits/)
+})
