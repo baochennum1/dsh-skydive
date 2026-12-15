@@ -13,17 +13,29 @@
   "main": "./src/plugin.js",
   "exports": {
     ".": "./src/plugin.js",
-    "./ptc": "./src/ptc.js"
+    "./ptc": "./src/ptc.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
   },
   "files": [
     "src",
     "SKILL.md",
     "cordis.patch.yml",
-    "profiles"
+    "profiles",
+    "locale",
+    "icon.svg",
+    "BENCHMARK.md"
   ],
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
-  }
+  },
+  "icon": "./icon.svg",
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "computer-use",
+    "accessibility"
+  ]
 }

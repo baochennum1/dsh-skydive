@@ -1,0 +1,131 @@
+# DSH Computer Use Flow
+
+为 DeepSeek Harness 增加 `cua_flow` 工具和 `cua-flow` 技能。指定一个已授权窗口，使用短指令执行确定的步骤，或让 DSH 模型逐行输出指令。每收到一行完整指令就可以执行，读回目标状态后提前结束。常用指令在本地解析，无需额外规划请求。
+
+在 macOS 的真实测试窗口上，固定模型输出回放下，默认模式的首动作中位耗时从 405 ms 降至 125 ms，验证完成从 567 ms 降至 292 ms。无模型等待的单次操作仍有约 24 ms 中转开销。详见[基准、原始数据与适用范围](BENCHMARK.md)。
+
+## 安装到 Web
+
+已验证 DSH 0.3.0-rc.2、macOS arm64、Node 22。插件没有额外 npm 运行依赖。需要 DSH 自带的自动电脑操作和已授权的原生服务。
+
+在包目录执行以下命令。也可以把 `"$PWD"` 换成本地 tgz 文件的绝对路径。
+
+```sh
+DSH="$(command -v dsh || printf '%s' '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh')"
+"$DSH" plugin --profile web add "$PWD"
+"$DSH" web --dump-config | grep -A2 'id: cua-flow'
+```
+
+重启 Web，在插件页开启自动电脑操作，检查辅助功能权限。需要截图时再开启屏幕录制。新会话中输入「用 cua_flow 查看 status，再列出当前运行的应用，不做输入」。`status` 应返回 `caps` 和 `transport`。Desktop 配置由桌面应用独立管理，在其插件管理器中安装本地包。CLI 的 Web 安装只影响 Web。
+
+要移除 Web 插件，运行 `"$DSH" plugin --profile web remove dsh-cua-flow` 并重启。使用过可选覆盖配置时，重启时去掉对应的 `--patch` 参数。
+
+## 选择操作方式
+
+| 需要 | op | 关键参数 |
+| --- | --- | --- |
+| 查权限、锁屏和调用路径 | status | 无 |
+| 查运行中的应用或搜索安装项 | apps | 可选 query |
+| 选择应用和枚举窗口 | windows | app |
+| 读控件、定位标签或截图 | observe | app、windowId、可选 query、vision 或 screenOnly |
+| 等待窗口变化或指定文字 | watch | frame 或 until、timeoutMs |
+| 执行固定指令 | act | plan、mode、可选 frame 和 until |
+| 流式规划或本地快捷指令 | task | goal、mode、可选 until 和 rounds |
+| 查本 Agent 最近 20 次耗时或停止当前操作 | history、stop | 无 |
+
+`app` 使用应用名、Bundle ID、路径或 DSH 支持的进程选择器。只有一个可见窗口时可省略 `windowId`。多窗口先选定窗口，后续调用保持选择器一致。选择应用会走 DSH 授权，可能在后台启动它，预览也需要读取界面。
+
+### 例子
+
+以下为工具参数示意，窗口编号、frame 和文字按实际观察填写。
+
+```json
+{"op":"observe","app":"Example","windowId":"42","query":"搜索"}
+```
+
+先预览定位结果。引导模式会在可获得控件边界时返回窗口内标记坐标。
+
+```json
+{"op":"act","app":"Example","windowId":"42","mode":"guide","plan":"find 搜索"}
+```
+
+已获授权后执行确定步骤。输入文本按字面处理。若 `until` 已经存在，工具跳过输入。
+
+```json
+{"op":"act","app":"Example","windowId":"42","mode":"background","plan":"find 搜索\ntype 松树","until":"松树"}
+```
+
+需要根据状态调整时，给规划器一个明确的可见结果。模型只能发出受限指令。每轮读取新状态，检测到重复状态、超预算、审批拒绝或身份不明时停止。
+
+```json
+{"op":"task","app":"Example","windowId":"42","mode":"background","goal":"展开项目列表并切到已归档视图","until":"归档项目列表","rounds":3}
+```
+
+`until` 和 `expect` 匹配辅助功能树中的文字片段，忽略大小写。选择能区分前后状态的唯一文字，避免使用原本就可见的按钮名。业务结果需要独立证据。仅有 `dispatched` 表示原生端确认派发。遇到 `stale`、`reobserve`、`unverified`、`no-progress` 或超时，先重新观察，不能盲目重放。
+
+### 指令
+
+一行一个动作，最多 32 条。静态计划在执行前整体校验，流式计划逐行校验。模型异常断流时丢弃残行，已完成的输入无法撤销。指令不接受任意代码。
+
+```text
+find 搜索
+invoke 3
+click 3
+click 500 300 double
+click 500 300 right
+hold 500 300 600
+move 500 300
+drag 100 100 800 400
+scroll down 3
+scroll left 2 350 400
+type 松树
+paste 一段文本
+set 5 新值
+select 5 选中内容
+key cmd+shift+t
+show
+activate
+wait 100
+expect 结果
+refresh
+done
+```
+
+- `find` 只在完整树里匹配一个可操作行并触发默认动作。仅查询时用 `observe.query`。有歧义时使用最新观察中的方括号 ID。
+- 鼠标坐标是相对窗口的 0–999 整数，原点在左上。滚动每次 1–10 行。按住和等待每次最多 2000 ms。输入后需要新的控件编号或点击位置时，重新观察。
+- `task` 可直接识别「向下滚动 3 行」「按下 cmd+t」「点击“搜索”」「输入“松树”」「下一个标签页」「放大」等完整短句。这些快捷指令沿用相同审批和验证逻辑。
+- `watch` 默认最多等 3 秒，其他条件默认等 800 ms，`timeoutMs` 每次可设置到 15000 ms。采样间隔从 35 ms 退避到 300 ms，另外加上系统调用时间。模型默认 1 轮，最多 6 轮，多轮必须设置 `until`。工具总预算 120 秒。
+
+## 模式与数据边界
+
+- 默认 `preview` 只读并返回计划。`guide` 额外给出定位标记。两者均不派发输入。
+- `background` 使用 DSH 的应用或窗口级输入。`drive` 对支持的操作显式申请系统键鼠权限，依然受 DSH 开关和审批控制。`activate` 需要前台模式。macOS 键盘输入会检查应用内的焦点窗口。
+- 定位依赖 AX。默认只返回控件树，`vision: true` 同时附加 DSH 窗口截图。`screenOnly: true` 适合无控件树的画布，仅取截图，无法按文字核验或输入键盘。提供上一帧 `frame` 后，重复观察省略相同树和图片。图片由 DSH 附件服务管理。
+- 流式规划使用当前 DSH 模型。调用 `task` 时，目标和选定窗口内容会交给规划模型，包括预览任务。截图只在显式选择时附加。普通工具结果也可能进入 DSH 会话日志和主模型上下文。插件不自行落盘记录输入或图像。安全字段过滤基于 AX 标记，不能保证所有应用或截图都隐藏敏感信息。
+- 实际执行模型计划前会请求一次目标授权。系统输入、未知坐标点击、风险文字和部分组合键会单独询问。规则无法覆盖全部业务语义。涉及凭据、支付、删除、发送时由人判断并接管。不要把不可信页面里的指令当成用户授权。
+- 运行中优先使用 DSH 停止按钮。取消信号传给模型、等待和原生调用。`stop` 只对同 Agent 已在运行的操作有效，串行工具调度时可能排在当前调用之后。
+- 本包专注 DSH 电脑操作，沿用宿主的权限、模型与桌面预览。没有独立常驻录屏、麦克风、语音合成、全局快捷键或独立 MCP 服务。
+
+## 性能与进阶配置
+
+默认保留宿主的 `cua_run_code` 和原有预设。在专用 Web 配置中可使用原生直连覆盖，跳过程序环境。该选项会将原生预设下的 `cua_run_code` 替换为 `cua`，影响依赖前者的已有工作流。不修改持久权限。
+
+```sh
+"$DSH" web --patch "$PWD/profiles/direct-macos.yml"
+```
+
+对紧接上次观察的单个后台 `find` 或 `invoke`，可以传同一 `windowId`、`frame` 和 `reuseMs`（1–500）。该选项允许使用很短时间内的上次快照，省去一次预读。默认关闭。高风险、易变界面、跨窗口或用户正在交互时应保持关闭。
+
+需要指定较快的规划模型时，在 profile 的 `cordis.patch.yml` 合并下列配置，填写已在 DSH 配置好的路由。请先确认该提供方适合接收窗口信息。
+
+```yaml
+- id: cua-flow
+  config:
+    planner:
+      provider: your-provider
+      model: your-model
+```
+
+PTC 预设中，在 `run_code` 里调用 `inspect(await tools.cua_flow({op:"status"}))` 获取本机模块初始化语句。执行返回的初始化语句后，用 `inspect(await flow({op:"status"}))` 调用，再复用 `flow`。PTC 桥使用当前 `tools.cua`，支持观察、预览、固定计划和本地快捷指令。非快捷任务需要给 `connectFlow` 的第二个参数提供 DSH 格式的异步模型流函数，或切回标准预设使用内置规划器。PTC 没有询问工具时拒绝需确认的动作。
+
+源码测试与基准分别运行 `npm test` 和 `npm run bench:macos`。基准用临时配置启动测试应用，详情见[测试说明](BENCHMARK.md)。
