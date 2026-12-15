@@ -131,3 +131,38 @@ test('an echo in a filled text field does not short-circuit a later save', async
   assert.match(r.tree, /Saved/)
   assert.equal(d.sent.length, 2)
 })
+
+test('fixed form batches can rebind independent edits and submit once', async () => {
+  const d = form()
+  const r = await execute(d, { plan: 'set 1 Gold\ninvoke 3' })
+  assert.equal(r.status, 'matched')
+  assert.deepEqual(d.sent.map(s => s.elementId), ['1', '8'])
+})
+
+test('line edits preserve untouched paragraphs, require full selection and verify before saving', async () => {
+  const paragraphs = (lines, selected) => lines.map((s, i) =>
+    '- [' + i + '] AXTextArea ' + (selected ? 'selected ' : '') + 'valueWritable=true = "' + s +
+    '" selection=' + (selected ? '[0,' + s.length + '] selectedText="' + s + '"' : 'unavailable')).join('\n')
+  const plan = 'replace-lines [["Tail","New"],["Middle","Edited"]]\nkey cmd+s'
+  for (const bad of [true, false]) {
+    const d = fixture()
+    d.tree = paragraphs(['Title', 'Middle', 'Tail'], true)
+    const call = d.call
+    d.call = (...args) => {
+      if (args[0] === 'paste') {
+        assert.equal(args[1].text, 'Title\nEdited\nNew')
+        if (!bad) d.tree = paragraphs(args[1].text.split('\n'), false)
+      }
+      return call(...args)
+    }
+    const result = await execute(d, { plan, until: undefined })
+    assert.equal(result.status, bad ? 'value-mismatch' : 'dispatched')
+    assert.equal(d.calls.some(c => c.method === 'pressKey'), !bad)
+  }
+  const d = fixture()
+  d.tree = paragraphs(['Title', 'Middle', 'Tail'], false)
+  await assert.rejects(execute(d, { plan }), /Select all/)
+  d.tree = paragraphs(['Middle', 'Middle', 'Tail'], true)
+  await assert.rejects(execute(d, { plan }), /exactly once/)
+  assert.ok(!d.calls.some(c => c.method === 'paste'))
+})

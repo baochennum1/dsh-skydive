@@ -3,6 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { isEnd, limits, parsePlan, shortcut } from './commands.js'
 import { connect } from './connection.js'
 import { describe, locate, postcondition, rebind } from './controls.js'
+import { replaceLines } from './paragraphs.js'
 import { decode } from './stream.js'
 import { contains, publicFrame, resolve, Surface } from './surface.js'
 
@@ -155,17 +156,30 @@ export async function run(args, driver, signal, stats = metrics()) {
       }
       checked = false
       const named = !!step.name
-      if (live && surface.dirty && (named || step.op === 'find' || ['key', 'type', 'paste'].includes(step.op))) {
+      if (live && surface.dirty && (named || step.changes || step.op === 'find' || ['key', 'type', 'paste'].includes(step.op))) {
         await surface.read()
         if (confirmed(surface.view)) return result('matched')
       }
       if (live && acted && step.id) {
-        if (steps || !args.until || mode !== 'background' || used.has(step.id)) return resultAfterRefresh('reobserve')
-        const rebound = independent && rebind(step, original, surface.view)
-        if (!rebound) { end = 'refresh'; break }
+        if (!independent || mode !== 'background' || used.has(step.id)) return resultAfterRefresh('reobserve')
+        const rebound = rebind(step, original, surface.view)
+        if (!rebound) {
+          if (steps || !args.until) return resultAfterRefresh('reobserve')
+          end = 'refresh'
+          break
+        }
         used.add(step.id)
         step = rebound
       } else if (step.id) used.add(step.id)
+      let edit
+      if (step.changes) {
+        if (!live) {
+          trace.push({ op: step.op, preview: step, approval: true })
+          continue
+        }
+        edit = replaceLines(surface.view, step.changes)
+        step = { op: 'paste', text: edit.text }
+      }
       if (named) {
         const resolved = locate(step, surface.view)
         if (!resolved) {
@@ -195,7 +209,7 @@ export async function run(args, driver, signal, stats = metrics()) {
       if (button && !args.frame && driver.guard?.key === buttonKey(surface.view.frame, item.name)) {
         return result('repeat-blocked')
       }
-      if (action.approval) {
+      if (action.approval || edit) {
         if (surface.dirty) return resultAfterRefresh('reobserve')
         await approve({ app: args.app, windowId, mode, step, label: action.label })
         await surface.verifyUnchanged()
@@ -204,8 +218,9 @@ export async function run(args, driver, signal, stats = metrics()) {
       const sent = now()
       stats.firstInputMs ??= sent - start
       const { method, params } = action.op
-      const verify = (named || !steps) && params.elementId && postcondition(step, surface.view, params.elementId)
-      independent &&= !!verify
+      const verify = edit?.verify ?? ((named || !steps || step.op === 'set') &&
+        params.elementId && postcondition(step, surface.view, params.elementId))
+      independent &&= !edit && !!verify
       const response = await call(method, params)
       stats.inputMs += now() - sent
       if (response?.dispatched !== true) throw new Error('Input was not dispatched')

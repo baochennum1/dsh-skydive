@@ -7,7 +7,7 @@ show | activate | wait MS (1..2000) | expect VISIBLE_TEXT | refresh | done
 IDs are from [ID] in the current accessibility tree. Text is literal after one space.
 Use refresh to end a burst and request another observation. Use done to request verification.`
 
-export const grammar = 'fill FIELD_LABEL = VALUE | check CHECKBOX_LABEL | uncheck CHECKBOX_LABEL\n' + plannerGrammar
+export const grammar = 'replace-lines [["OLD LINE","NEW LINE"],...] on fully selected plain text only\nfill FIELD_LABEL = VALUE | check CHECKBOX_LABEL | uncheck CHECKBOX_LABEL\n' + plannerGrammar
 
 export const limits = Object.freeze({ lines: 32, line: 4096, total: 16384 })
 const modifiers = new Map(Object.entries({
@@ -72,6 +72,15 @@ export function command(line) {
       if (mods.includes(undefined) || new Set(mods).size !== mods.length ||
           !/^(?:[a-z0-9._,;\-=/\[\]]|f(?:[1-9]|1[0-9]|20)|enter|return|tab|space|esc|escape|backspace|delete|forwarddelete|up|down|left|right|home|end|pageup|pagedown)$/.test(key)) invalid()
       return { op, key, mods }
+    }
+    case 'replace-lines': {
+      let changes
+      try { changes = JSON.parse(text()) } catch { invalid() }
+      if (!Array.isArray(changes) || changes.length < 1 || changes.length > limits.lines ||
+          changes.some(pair => !Array.isArray(pair) || pair.length !== 2 ||
+            pair.some(s => typeof s !== 'string' || !s || /[\x00-\x1f\x7f]/.test(s))) ||
+          new Set(changes.map(([key]) => key)).size !== changes.length) invalid()
+      return { op, changes }
     }
     case 'paste-json': {
       let value
