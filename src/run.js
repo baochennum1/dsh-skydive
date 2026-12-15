@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { isEnd, limits, parsePlan, shortcut } from './commands.js'
 import { connect } from './connection.js'
+import { describe, locate, postcondition, rebind } from './controls.js'
 import { decode } from './stream.js'
 import { contains, publicFrame, resolve, Surface } from './surface.js'
 
@@ -26,11 +27,11 @@ export function validate(args) {
   if (args.screenOnly && (args.until || args.query)) throw new Error('Screen-only observations cannot match AX text')
   for (const [key, max] of [['reuseMs', 500], ['rounds', 6], ['timeoutMs', 15000]]) {
     if (args[key] !== undefined && (!Number.isInteger(args[key]) || args[key] < 1 || args[key] > max)) {
-      throw new Error('Invalid ' + key)
+      throw new Error('Expected ' + key + ' in 1..' + max)
     }
   }
   if ((args.op === 'task') !== (args.goal !== undefined)) throw new Error('Only task requires goal')
-  if ((args.op === 'act') !== (args.plan !== undefined)) throw new Error('Only act requires plan')
+  if ((args.op === 'act') !== (args.plan !== undefined)) throw new Error('act requires plan. For task omit plan and use goal.')
   if (args.op === 'act') parsePlan(args.plan)
   if ((args.rounds ?? 1) > 1 && (!args.until || args.op !== 'task')) throw new Error('Multiple rounds require a task with until')
 }
@@ -117,7 +118,9 @@ export async function run(args, driver, signal, stats = metrics()) {
   if (args.until && contains(initial.tree, args.until)) return result('matched')
   const seen = new Set()
   for (let round = 0; round < (args.rounds ?? 1); round++) {
-    const before = surface.view.frame
+    const original = surface.view
+    const before = original.frame
+    const used = new Set()
     if (seen.has(before)) return result('no-progress')
     seen.add(before)
     stats.rounds++
@@ -125,8 +128,8 @@ export async function run(args, driver, signal, stats = metrics()) {
       goal: args.goal, until: args.until, observation: publicFrame(surface.view),
       previous: trace.map(t => t.op),
     }, signal, stats)
-    let end, checked = false, acted = false
-    for await (const step of source) {
+    let end, checked = false, acted = false, independent = true
+    for await (let step of source) {
       signal.throwIfAborted()
       if (isEnd(step)) { end = step.op; break }
       if (trace.length >= limits.lines) throw new Error('Command budget exhausted')
@@ -141,10 +144,30 @@ export async function run(args, driver, signal, stats = metrics()) {
         continue
       }
       checked = false
-      // A new numeric ID after an input can silently name a different control.
-      if (live && acted && step.id) return resultAfterRefresh('reobserve')
-      if (live && surface.dirty && (step.op === 'find' || ['key', 'type', 'paste'].includes(step.op))) {
+      const named = !!step.name
+      if (live && surface.dirty && (named || step.op === 'find' || ['key', 'type', 'paste'].includes(step.op))) {
         await surface.read()
+        if (args.until && contains(surface.view.tree, args.until)) return result('matched')
+      }
+      if (live && acted && step.id) {
+        if (steps || !args.until || mode !== 'background' || used.has(step.id)) return resultAfterRefresh('reobserve')
+        const rebound = independent && rebind(step, original, surface.view)
+        if (!rebound) { end = 'refresh'; break }
+        used.add(step.id)
+        step = rebound
+      } else if (step.id) used.add(step.id)
+      if (named) {
+        const resolved = locate(step, surface.view)
+        if (!resolved) {
+          trace.push({ op: step.op, skipped: true })
+          continue
+        }
+        step = resolved
+      }
+      // A background pointer click may report dispatch even when the app ignores it.
+      if (!steps && mode === 'background' && step.op === 'click' && step.id &&
+          ['CheckBox', 'Button'].includes(describe(surface.view.elements.get(step.id))?.role)) {
+        step = { op: 'invoke', id: step.id }
       }
       if (live && acted && ['click', 'hold', 'drag', 'activate'].includes(step.op)) return resultAfterRefresh('reobserve')
       if (live && now() - surface.view.at > 2500) await surface.verifyUnchanged()
@@ -163,6 +186,8 @@ export async function run(args, driver, signal, stats = metrics()) {
       const sent = now()
       stats.firstInputMs ??= sent - start
       const { method, params } = action.op
+      const verify = (named || !steps) && params.elementId && postcondition(step, surface.view, params.elementId)
+      independent &&= !!verify
       const response = await call(method, params)
       stats.inputMs += now() - sent
       if (response?.dispatched !== true) throw new Error('Input was not dispatched')
@@ -171,10 +196,17 @@ export async function run(args, driver, signal, stats = metrics()) {
       acted = true
       trace.push({ op: step.op, ms: Math.round((now() - sent) * 100) / 100 })
       // Never wait for a trailing model response or dispatch a queued step after success.
-      if (!steps && args.until && contains((await surface.read()).tree, args.until)) return result('matched')
+      if (verify || (!steps && args.until)) {
+        const next = await surface.read()
+        if (verify && !verify(next)) return result('value-mismatch')
+        if (args.until && contains(next.tree, args.until)) return result('matched')
+      }
     }
     if (!live) return result(mode)
     if (args.until) {
+      // A changed frame is already a fresh planning input. Don't wait for the
+      // final receipt at an intermediate transition such as opening a panel.
+      if (!steps && end === 'refresh' && surface.view.frame !== before && round + 1 < args.rounds) continue
       if (await surface.poll({ until: args.until, timeout })) return result('matched')
       if (steps || end === 'done') return result('unverified')
     } else {

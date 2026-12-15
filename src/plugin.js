@@ -18,7 +18,7 @@ const parameters = {
     frame: string('Prior frame for change detection or stale input rejection.'),
     mode: { type: 'string', enum: ['preview', 'guide', 'background', 'drive'],
       description: 'Preview by default. Background sends app input. Drive requests DSH system input where supported.' },
-    plan: string('act only. ' + grammar),
+    plan: string('Only for act. Omit for task. ' + grammar),
     goal: string('task only. Natural language goal, sent with the selected window to the configured DSH model.'),
     until: string('Verify a visible AX substring. Skip input if already present.'),
     timeoutMs: { type: 'integer', description: 'Per observation wait, 1..15000 ms.' },
@@ -56,7 +56,7 @@ export function apply(ctx, config = {}) {
   })
   ctx.tools.register({
     name: 'cua_flow', parameters, output: { schema: {}, render },
-    description: 'Fast window-scoped computer use. Observe for AX IDs and a frame, act on a short plan, watch for changes, or task for streamed planning. Verify effects with until. Never replay uncertain input.',
+    description: 'Window automation. For known labels prefer act with plan (fill, check, uncheck, find) and until. For adaptive tasks pass ONLY op=task, app, mode=background, goal, until, rounds=4. Omit plan for task. Use preview for inspection. Never replay uncertain input.',
     async execute(args, exec) {
       const { agent } = exec
       if (!agent || exec.host) throw new Error('A local DSH agent is required')

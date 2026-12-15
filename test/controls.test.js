@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { fixture, output } from './fixture.js'
+import { run } from '../src/run.js'
+
+const task = { op: 'task', goal: 'Edit the draft', rounds: 3 }
+const execute = (d, args) => run({ op: 'act', app: 'Mock', mode: 'background', timeoutMs: 1,
+  until: 'Saved', ...args }, d, new AbortController().signal)
+
+function form() {
+  const d = fixture()
+  d.tree = '- [1] AXTextField valueWritable=true "Title" = "Old"\n- [2] AXCheckBox "Notes" = "0"\n- [3] AXButton "Save"'
+  const call = d.call
+  d.sent = []
+  d.call = async (method, params, signal) => {
+    if (method === 'setValue' || method === 'invoke') {
+      d.sent.push(params)
+      if (params.elementId === '1') d.tree = d.tree.replace('"Old"', JSON.stringify(params.value))
+        .replace('[2]', '[7]').replace('[3]', '[8]')
+      if (params.elementId === '7') d.tree = d.tree.replace('"0"', '"1"')
+      if (params.elementId === '8') d.tree += '\nSaved'
+    }
+    return call(method, params, signal)
+  }
+  return d
+}
+
+test('named edits read back each value, skip satisfied checks and use fresh snapshot IDs', async () => {
+  const d = form()
+  const r = await execute(d, { plan: 'uncheck Notes\nfill Title = Gold = 4\ncheck Notes\nfind Save' })
+  assert.equal(r.status, 'matched')
+  assert.equal(r.trace[0].skipped, true)
+  assert.equal(d.sent[0].value, 'Gold = 4')
+  assert.deepEqual(d.sent.map(s => s.elementId), ['1', '7', '8'])
+  assert.deepEqual(d.sent.map(s => s.snapshotId), ['1', '2', '3'])
+})
+
+test('one streamed burst can resolve the same unique labels under new IDs and check actual values', async () => {
+  const d = form()
+  d.plan = async function* () { yield output('set [1] River\nclick 2\ninvoke 3\ndone\n') }
+  const r = await execute(d, task)
+  assert.equal(r.status, 'matched')
+  assert.equal(r.metrics.rounds, 1)
+  assert.deepEqual(d.sent.map(s => s.elementId), ['1', '7', '8'])
+})
+
+test('missing write, ambiguous labels, duplicate ID and incomplete trees cannot trigger a submission', async () => {
+  const d = fixture()
+  d.tree = '- [1] AXCheckBox "Notes" = "0"\n- [2] AXButton "Save"'
+  const r = await execute(d, { plan: 'check Notes\nfind Save' })
+  assert.equal(r.status, 'value-mismatch')
+  assert.equal(r.metrics.dispatched, 1)
+  for (const extra of ['- [4] AXTextField valueWritable=true "Title"', '- [2] AXButton "More"', '']) {
+    const f = form()
+    f.tree += '\n' + extra
+    if (!extra) {
+      const call = f.call
+      f.call = async (...args) => args[0] === 'getState' ? { ...await call(...args), truncated: true } : call(...args)
+    }
+    await assert.rejects(execute(f, { plan: 'fill Title = Hello' }), /one named/)
+    assert.equal(f.sent.length, 0)
+  }
+})
+
+test('changed labels cause replanning and a changed intermediate frame skips polling', async () => {
+  const d = form()
+  const call = d.call
+  d.call = async (...args) => {
+    const result = await call(...args)
+    if (args[0] === 'setValue') d.tree = d.tree.replace('Save', 'Close')
+    return result
+  }
+  let n = 0
+  d.plan = async function* () {
+    if (++n === 1) yield output('set 1 Blue\ninvoke 3\n')
+    else {
+      assert.equal(d.calls.filter(c => c.method === 'getState').length, 2)
+      yield output('done\n')
+    }
+  }
+  assert.equal((await execute(d, task)).status, 'unverified')
+  assert.equal(d.sent.length, 1)
+  assert.equal(n, 2)
+})

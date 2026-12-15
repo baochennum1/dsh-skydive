@@ -1,11 +1,13 @@
 // Keep the planner language closed. All user strings remain data through dispatch.
-export const grammar = `One command per line. Coordinates are integers in window thousandths (0..999).
+export const plannerGrammar = `One command per line. Coordinates are integers in window thousandths (0..999).
 invoke ID | find UNIQUE_LABEL | click ID | click X Y [double|right] | move X Y
 hold X Y MS | drag X Y X Y | scroll down|up|left|right LINES [X Y] (1..10)
 type TEXT | paste TEXT | set ID TEXT | select ID TEXT | key cmd+shift+a
 show | activate | wait MS (1..2000) | expect VISIBLE_TEXT | refresh | done
 IDs are from [ID] in the current accessibility tree. Text is literal after one space.
 Use refresh to end a burst and request another observation. Use done to request verification.`
+
+export const grammar = 'fill FIELD_LABEL = VALUE | check CHECKBOX_LABEL | uncheck CHECKBOX_LABEL\n' + plannerGrammar
 
 export const limits = Object.freeze({ lines: 32, line: 4096, total: 16384 })
 const modifiers = new Map(Object.entries({
@@ -24,6 +26,8 @@ export function command(line) {
     return +s
   }
   const id = () => {
+    const bracketed = /^\[([\w.:-]{1,96})\]$/.exec(args[0])
+    if (bracketed) return bracketed[1]
     if (!/^[\w.:-]{1,96}$/.test(args[0] ?? '')) invalid()
     return args[0]
   }
@@ -74,6 +78,15 @@ export function command(line) {
     case 'expect': case 'find':
       if (!text().trim()) invalid()
       return { op, text: text().trim() }
+    case 'check': case 'uncheck':
+      if (!text().trim()) invalid()
+      return { op, name: text().trim() }
+    case 'fill': {
+      const value = text()
+      const i = value.indexOf(' = ')
+      if (i <= 0 || !value.slice(0, i).trim() || i + 3 === value.length) invalid()
+      return { op, name: value.slice(0, i).trim(), text: value.slice(i + 3) }
+    }
     case 'set': case 'select':
       return { op, id: id(), text: text(1) }
     case 'wait':
