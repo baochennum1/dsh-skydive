@@ -13,6 +13,7 @@ export const name = 'app-bench'
 export const inject = ['agents', 'tools', 'llm', 'agentDefaultModel']
 const inputs = new Set(['invoke', 'click', 'pressKey', 'setValue', 'paste'])
 const settings = ['显示“主页”按钮', '显示书签栏', '在书签栏中显示标签页分组']
+const readOnly = new Set(['getCapabilities', 'listApps', 'findApps', 'listWindows', 'getState', 'listActions', 'getActionSchema'])
 const setupReady = { writer: 'Quarterly report', settings: '外观', bookmarks: 'Project notes' }
 const setupShortcut = {
   settings: 'await a.pressKey(",",["command"])',
@@ -89,7 +90,7 @@ export function guardExecution(exec, { current, observer, app }) {
   if (exec.name !== 'cua') return 'Only the assigned computer tool is available'
   const { method, params } = args
   if (params.useSystemInput) return 'Background only'
-  if (['getCapabilities', 'listWindows', 'getState'].includes(method)) return
+  if (readOnly.has(method)) return
   if (method === 'getApp' && params.selector === app.selector) return
   if (!state || params.appHandle !== state.appHandle) return 'Read the assigned window before input'
   if (task === 'writer') {
@@ -102,7 +103,7 @@ export function guardExecution(exec, { current, observer, app }) {
   if (params.snapshotId !== state.snapshotId || !params.elementId) return 'Only approved controls from the current tree'
   const line = state.tree.split('\n').find(r => r.includes('[' + params.elementId + '] AX')) ?? ''
   if (task === 'writer' && method === 'click' && /AXTextArea .* = "(Quarterly report|Account:|Status:|Owner:|Budget:)/.test(line)) return
-  const button = method === 'invoke' || method === 'click'
+  const button = ['invoke', 'click', 'performAction'].includes(method)
   if (task === 'writer' && button && uniqueSaveControl(line, state.tree)) {
     current.saves++
     return

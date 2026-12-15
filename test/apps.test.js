@@ -170,6 +170,63 @@ test('unique Save control matching is exact and requires a single match', () => 
   assert.equal(uniqueSaveControl('  - [18] AXMenuButton expanded=false "Save As" = "0"', save), false)
 })
 
+test('read-only discovery needs no prior window state; input and other apps stay blocked', () => {
+  const agent = { id: 'discovery-agent' }
+  const app = { name: 'Google Chrome', selector: '4242' }
+  const exec = (method, params = {}, withState = false) => {
+    const current = { agent, task: 'settings', spec: dataFor('settings', 0), row: { group: 'builtin', tools: [] },
+      saves: 0, toggles: 0, ...(withState ? { state: { appHandle: 'app-1', snapshotId: 'snap-1',
+        tree: '- [7] AXCheckBox "显示书签栏" = "0"' } } : {}) }
+    return guardExecution({ agent, name: 'cua', arguments: { method, params } }, { current, observer: undefined, app })
+  }
+  for (const method of ['getCapabilities', 'listApps', 'findApps', 'listWindows', 'getState',
+    'listActions', 'getActionSchema']) {
+    assert.equal(exec(method, {}, false), undefined, method)
+  }
+  assert.equal(exec('getApp', { selector: '4242' }, false), undefined)
+  assert.match(exec('getApp', { selector: 'other' }, false), /Read the assigned window before input/)
+  assert.match(exec('launchApp', { selector: '4242' }, false), /Read the assigned window before input/)
+  assert.match(exec('invoke', { appHandle: 'app-1', snapshotId: 'snap-1', elementId: '7' }, false),
+    /Read the assigned window before input/)
+  assert.match(exec('invoke', { appHandle: 'wrong', snapshotId: 'snap-1', elementId: '7' }, true),
+    /Read the assigned window before input/)
+  assert.equal(exec('invoke', { appHandle: 'app-1', snapshotId: 'snap-1', elementId: '7' }, true), undefined)
+  assert.match(exec('invoke', { appHandle: 'app-1', snapshotId: 'snap-1', elementId: '99' }, true),
+    /Outside the requested test controls/)
+})
+
+test('performAction counts as a control action for allowed settings, writer and bookmark targets', () => {
+  const toggle = '  - [127] AXCheckBox subrole=AXToggleButton description="显示“主页”按钮" = "0"'
+  const settings = guardTask('settings', 'performAction', { elementId: '127', action: 'AXPress' },
+    ['- [0] AXWindow "设置 - 外观"', toggle, '  - [129] AXCheckBox "其他" = "0"'])
+  assert.equal(settings.result, undefined)
+  assert.equal(settings.current.toggles, 1)
+  for (const [task, control, field] of [
+    ['writer', '  - [18] AXMenuButton expanded=false "Save" = "0"', 'saves'],
+    ['bookmarks', '  - [29] AXButton description="保存" actions=["AXPress"]', 'saves'],
+    ['bookmarks', '  - [52] AXPopUpButton description="Project notes 的操作" actions=["AXPress"]', 'toggles'],
+  ]) {
+    const { result, current } = guardTask(task, 'performAction', { elementId: control.match(/\[(\d+)\]/)[1], action: 'AXPress' },
+      ['- [0] AXWindow "Test"', control])
+    assert.equal(result, undefined, task + ' allowed ' + control)
+    if (field === 'saves') assert.equal(current.saves, 1)
+  }
+  const outsider = guardTask('writer', 'performAction', { elementId: '18', action: 'AXPress' },
+    ['- [0] AXWindow "Test"', '  - [18] AXButton "Close" actions=["AXPress"]'])
+  assert.match(outsider.result, /Outside the requested test controls/)
+  assert.equal(outsider.current.saves, 0)
+})
+
+function guardTask(task, method, extra, rows) {
+  const agent = { id: 'task-agent' }
+  const tree = rows.join('\n')
+  const state = { appHandle: 'app-1', snapshotId: 'snap-1', tree }
+  const current = { agent, task, spec: dataFor(task, 0), row: { group: 'flow', tools: [] }, state, saves: 0, toggles: 0 }
+  const exec = { agent, name: 'cua', arguments: { method, params: { appHandle: 'app-1', snapshotId: 'snap-1', ...extra } } }
+  const result = guardExecution(exec, { current, observer: undefined, app: { name: 'Test App', selector: '321' } })
+  return { result, current }
+}
+
 test('setup waits are bounded, retry only transient accessibility failures and keep the last error', async () => {
   let attempts = 0
   const value = await waitForSetup('test ready', async () => {
