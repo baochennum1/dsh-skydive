@@ -2,7 +2,7 @@
 
 为 DeepSeek Harness 增加 `cua_flow` 工具和 `cua-flow` 技能。指定一个已授权窗口，使用短指令执行确定的步骤，或让 DSH 模型逐行输出指令。每收到一行完整指令就可以执行，读回目标状态后提前结束。常用指令在本地解析，无需额外规划请求。
 
-已知完整标签时，用一次 `act` 合并填写、勾选和最终按钮。需要等待新控件或读取动态内容时，用 `task`。两种方式都应给出独立的验收文字。真实在线模型的任务用时、成功率和限制见[对照测试](BENCHMARK.md)。
+已知完整标签时，优先用一次 `apply` 合并导航、填写、勾选和最终按钮。需要等待新控件或读取动态内容时，用 `task`。两种方式都应给出独立的验收文字。真实在线模型的任务用时、成功率和限制见[对照测试](BENCHMARK.md)。
 
 ## 安装到 Web
 
@@ -29,6 +29,7 @@ DSH="$(command -v dsh || printf '%s' '/Applications/DeepSeek Harness.app/Content
 | 选择应用和枚举窗口 | windows | app |
 | 读控件、定位标签或截图 | observe | app、windowId、可选 query、vision 或 screenOnly |
 | 等待窗口变化或指定文字 | watch | frame 或 until、timeoutMs |
+| 应用一组变更 | apply | menu、path、fields、enable、disable、submit 或 replacements |
 | 执行固定指令 | act | plan、mode、可选 frame 和 until |
 | 流式规划或本地快捷指令 | task | goal、mode、可选 until 和 rounds |
 | 查本 Agent 最近 20 次耗时或停止当前操作 | history、stop | 无 |
@@ -38,6 +39,22 @@ DSH="$(command -v dsh || printf '%s' '/Applications/DeepSeek Harness.app/Content
 ### 例子
 
 以下为工具参数示意，窗口编号、frame 和文字按实际观察填写。
+
+一组已知控件可以交给 `apply`。可选 `menu` 按条目名定位唯一的弹出菜单按钮。随后按 `path` 顺序触发控件，设置 `fields`、`enable`、`disable`，最后触发 `submit`。每次编辑后重新定位并核对。不存在唯一匹配或回读不符时停止，之前生效的步骤不会撤销。使用独立的结果文字作为 `until`。对于自动保存的设置，检查返回的实际控件值。
+
+```json
+{"op":"apply","app":"Example","mode":"background","path":["Preferences"],"enable":["Alerts"],"disable":["Sounds"],"query":"AXCheckBox"}
+```
+
+```json
+{"op":"apply","app":"Example","mode":"background","menu":"Draft 7","path":["Edit"],"fields":[["Name","Lake"],["Owner","Sam"]],"submit":"Save","until":"Changes saved"}
+```
+
+macOS 上也可在已核对内容的纯文本编辑窗口中单独传 `replacements`。此操作会全选、粘贴修订后的段落，核对全文后发送 ⌘S，需要授权。仅适用于单个短文档，具体限制见下文。保存结果需独立核对，键盘派发成功不保证磁盘已更新。
+
+```json
+{"op":"apply","app":"Example","mode":"background","replacements":[["Owner: Sam","Owner: Lee"]],"query":"AXTextArea"}
+```
 
 ```json
 {"op":"observe","app":"Example","windowId":"42","query":"搜索"}

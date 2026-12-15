@@ -19,6 +19,14 @@ export function dataFor(task, i) {
 }
 
 export function request(spec, app, group) {
+  if (group === 'flow' && process.env.FLOW_WORKFLOW === '1') {
+    const method = {
+      writer: '先 observe 用 query="AXTextArea" 读取原文，再一次 apply，仅传 replacements 为要改的三组 [完整旧行,完整新行]，不要传 until。会在全选后替换指定行、核对、按 Cmd+S 保存并返回新树。',
+      settings: '直接一次 apply。path 传要进入的菜单名数组，enable 数组和 disable 数组传开关的完整标签，query 传 AXCheckBox。无需预读和 until。读回返回的值。',
+      bookmarks: '直接一次 apply。menu 传书签原名，path 数组传修改菜单名，fields 传 [标签,值] 对的数组，submit 传保存按钮名，until 传新名称。无需预读。使用中文控件名。',
+    }[spec.task]
+    return `只操作临时 ${app.name} 进程 ${app.selector} 的可见窗口。${spec.goal}只用 cua_flow，app="${app.selector}"，mode=background。${method}apply 不传 plan 或 goal。必须后台操作，禁止系统输入、截图、其他应用、文件 API、网络和外部命令。验证完成只回答 DONE，遇阻回答 BLOCKED。`
+  }
   const operation = group === 'builtin'
     ? '只用 cua_run_code，可以把多步合在一次调用。var a=await cua.getApp("'+app.selector+'"),w=await a.getWindow((await a.getWindows()).find(x=>x.isOnScreen&&x.title).windowId);inspect(await w.getAccessibilityTree())。复用 a 和 w，每次观察后使用最新编号字符串，await w.invoke(id) 或 await w.setValue(id,值)。可过滤无关节点。'
     : '只用 cua_flow，app="'+app.selector+'"，mode=background。已明确控件标签时直接用一次 act 的 plan 换行组合所有已知动作（包括最后的按钮），省去预读。需要读数时先 observe。find 唯一文字触发按钮，fill 字段名 = 值，check 标签打开，uncheck 标签关闭。也可以用 task 加 goal、until、rounds=5 进行动态操作。'

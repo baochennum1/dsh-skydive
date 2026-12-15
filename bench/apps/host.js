@@ -150,7 +150,7 @@ export function apply(ctx) {
     }
   }
   async function main() {
-    console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions, suite: 'apps' }))
+    console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions, suite: 'apps', workflow: process.env.FLOW_WORKFLOW === '1' }))
     const start = Number(process.env.FLOW_START_PAIR ?? 1)
     assert.ok(Number.isInteger(start) && start >= 1 && start <= repetitions)
     for (let i = start - 1; i < repetitions; i++) {

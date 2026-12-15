@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
+import { validate } from '../src/run.js'
+import { compile } from '../src/workflow.js'
 import { name } from '../src/plugin.js'
 import { report, score } from '../bench/online/report.js'
 
@@ -29,4 +31,10 @@ test('published benchmark reports recompute from every recorded trial', () => {
     const log = ['ROUTE ' + JSON.stringify(data.route), ...data.rows.map(row => 'TRIAL ' + JSON.stringify(row))]
     assert.deepEqual(report(log.join('\n')), data)
   }
+})
+
+test('README examples remain valid tool arguments', () => {
+  const examples = [...read('README.md').matchAll(/\x60\x60\x60json\n([^\n]+)\n/g)]
+  assert.ok(examples.length >= 6)
+  for (const [, body] of examples) validate(compile(JSON.parse(body)))
 })
