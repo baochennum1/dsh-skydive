@@ -1,6 +1,7 @@
 export const suites = {
   stream: ['form', 'prefs', 'lookup', 'route'],
   mixed: ['form', 'prefs', 'keep', 'review'],
+  release: ['form', 'prefs', 'lookup', 'route', 'keep', 'review'],
 }
 
 export function trial(task, i, suite = 'stream') {
@@ -16,7 +17,7 @@ export function trial(task, i, suite = 'stream') {
     lookup: [`在 SKU 中查询 ${query}，从新出现的两个相近结果中选择 ${query}-B。`, 'Item selected'],
     route: ['显示当前 reference，读取界面新出现的编号，把完整编号原样填入 Reference 字段，点击 Record。', 'Reference recorded'],
   }
-  if (suite === 'mixed') {
+  if (suite !== 'stream') {
     cases.form[0] = cases.form[0].replace('保存草稿', '点击 Save draft')
     cases.prefs[0] = cases.prefs[0].replace('应用设置', '点击 Apply')
   }
@@ -27,7 +28,7 @@ export function trial(task, i, suite = 'stream') {
 export function prompt({ goal, until, suite }, app, group) {
   const rules = group === 'builtin'
     ? '仅使用 cua_run_code。可将多步写在一个程序内。直接 var a=await cua.getApp(应用选择器), w=await a.getWindow((await a.getWindows()).find(x=>x.isOnScreen&&x.title==="Desk Tasks").windowId); inspect(await w.getAccessibilityTree())。复用 w，以最新 ID 字符串调用 await w.invoke(id) 和 await w.setValue(id,值)。'
-    : suite === 'mixed'
+    : suite !== 'stream'
       ? '仅使用 cua_flow，传 app、mode=background 和 until。已知标签优先 op=act，plan 换行分隔，用 fill 标签 = 值、check 标签、uncheck 标签、find 标签（触发按钮）。需要读取动态信息时用 op=task 加 goal、rounds=4，省略 plan。'
       : '仅使用 cua_flow。直接用 {"op":"task","app":"应用选择器","mode":"background","goal":"简短完整操作目标","rounds":4,"until":"验收文字"}，仅传这六项。'
   return `请在唯一可见的 Desk Tasks 测试窗口完成本地操作。应用选择器为 ${app} 。${goal}验收文字为「${until}」。${rules}仅在这个应用后台操作，只读控件树并用控件操作，禁止其他应用、系统输入、文件、网络或外部命令。表单使用设置值。不要重复已成功的动作。读回验收文字后只回答 DONE，无法完成时只回答 BLOCKED。`

@@ -30,7 +30,7 @@ cat > "$dir/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 codesign --force --sign - "$work/FlowDesk.app"
-"$cli" plugin --profile headless add "$root"
+"$cli" plugin --profile headless add "${FLOW_PACKAGE:-$root}"
 cat > "$work/test.yml" <<EOF2
 - id: headless-runner
   disabled: true

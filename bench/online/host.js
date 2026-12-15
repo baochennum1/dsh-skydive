@@ -4,7 +4,6 @@ import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } fro
 import { dirname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { trial, suites, prompt } from './cases.js'
-
 import { score } from './report.js'
 
 export const name = 'online-bench'
@@ -51,7 +50,10 @@ export function apply(ctx) {
         !args.vision && !args.screenOnly && args.mode !== 'drive') return
     if (exec.name === 'cua_run_code') {
       // The installed plugin can invoke its packaged executor through the program bridge.
-      if (current.row.group === 'flow' && exec.parent?.name === 'cua_flow') return
+      const url = JSON.stringify(new URL('../../src/single.js', import.meta.url).href)
+      const prefix = '{const mod=await import(' + url + ').catch(()=>null);'
+      if (current.row.group === 'flow' && current.row.tools.at(-1) === 'cua_flow' &&
+          args.code?.startsWith(prefix) && !args.sandbox_permissions) return
       if (typeof args.code !== 'string' || args.sandbox_permissions ||
           /\b(import|require|process|eval|Function|fetch|WebSocket|globalThis)\b/.test(args.code)) return 'Only the CUA API is available'
       return

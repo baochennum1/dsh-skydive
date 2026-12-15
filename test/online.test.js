@@ -38,3 +38,16 @@ test('both arms see the same request, without the current review code or the pro
     }
   }
 })
+
+test('the release suite retains all pairs, including incomplete attempts', () => {
+  const lines = ['ROUTE {"suite":"release","repetitions":1}']
+  for (const task of ['form', 'prefs', 'lookup', 'route', 'keep', 'review']) {
+    for (const group of ['builtin', 'flow']) {
+      lines.push('TRIAL ' + JSON.stringify({ group, task, pair: 1, tools: [], success: task !== 'keep' || group === 'flow' }))
+    }
+  }
+  const data = report(lines.join('\n'))
+  assert.equal(data.all.flow.trials, 6)
+  assert.equal(data.all.builtin.successes, 5)
+  assert.equal(data.pairedSuccess.flow.trials, 5)
+})
