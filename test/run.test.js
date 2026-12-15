@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { run } from '../src/run.js'
-import { fixture, output, finish } from './fixture.js'
+import { connect } from '../src/connection.js'
+import { caps, fixture, output, finish } from './fixture.js'
 
 const execute = (driver, args, signal = new AbortController().signal) =>
   run({ op: 'act', mode: 'background', app: 'Fixture', timeoutMs: 2, ...args }, driver, signal)
@@ -287,4 +288,50 @@ test('transient accessibility reads are retried without repeating input; other e
   }
   await assert.rejects(execute(fatal, { plan: 'find Increment', until: 'Count 1' }), /Unexpected observation target/)
   assert.equal(fatalReads, 1)
+})
+
+test('the first merged read retries transient accessibility failures and keeps other errors', async () => {
+  let reads = 0
+  const calls = []
+  const target = await connect({ op: 'observe', app: 'Demo', read: { maxElements: 1200 } }, async (method, params) => {
+    calls.push(method)
+    if (method === 'getCapabilities') return caps
+    if (method === 'getApp') return { appHandle: 'app' }
+    if (method === 'listWindows') return [{ windowId: 'main', isOnScreen: true }]
+    if (method === 'getState') {
+      if (++reads === 1) throw new Error('NATIVE_ERROR: Accessibility read actions failed with error -25202')
+      return { appHandle: 'app', windowId: 'main', tree: 'ok', snapshotId: '1' }
+    }
+    throw new Error('unexpected ' + method)
+  })
+  assert.equal(target.first.tree, 'ok')
+  assert.equal(reads, 2)
+  assert.deepEqual(calls, ['getCapabilities', 'getApp', 'listWindows', 'getState', 'getState'])
+  let fatal = 0
+  await assert.rejects(connect({ op: 'observe', app: 'Demo', read: {} }, async method => {
+    if (method === 'getCapabilities') return caps
+    if (method === 'getApp') return { appHandle: 'app' }
+    if (method === 'listWindows') return [{ windowId: 'main', isOnScreen: true }]
+    if (method === 'getState') { fatal++; throw new Error('Application not found') }
+  }), /Application not found/)
+  assert.equal(fatal, 1)
+})
+
+test('a truncated tree is reread once with a larger bound before exact-title work', async () => {
+  const d = fixture()
+  d.tree = '- [1] AXButton "Increment"\nCount 0'
+  const base = d.call
+  const bounds = []
+  d.call = async (method, params, signal) => {
+    if (method === 'getState') {
+      bounds.push(params.maxElements)
+      const state = await base(method, params, signal)
+      return params.maxElements === 1200 ? { ...state, truncated: true } : state
+    }
+    return base(method, params, signal)
+  }
+  const r = await execute(d, { op: 'observe', until: undefined })
+  assert.deepEqual(bounds, [1200, 4000])
+  assert.equal(r.incomplete, false)
+  assert.match(r.tree, /Count 0/)
 })

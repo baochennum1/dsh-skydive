@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 
 export const treeLimits = Object.freeze({ maxElements: 1200, maxDepth: 32 })
+export const expandedLimits = Object.freeze({ maxElements: 4000, maxDepth: 48 })
 const secure = /AXSecureTextField|AXSecureInput|password(?:field| edit)|密码框/i
 const actionable = /^\s*-?\s*\[([\w.:-]+)\]\s+/
 const costly = /\b(send|submit|purchase|pay|buy|checkout|delete|remove|trash|erase|confirm|post|publish|transfer|allow|grant|install|subscribe|share|discard|sign in|password|token|secret)\b|发送|提交|支付|购买|删除|移除|确认|转账|授权|发布|分享|密码|密钥|安装|允许/iu
@@ -195,9 +196,24 @@ export class Surface {
     const { mode, screenOnly, vision } = this.args
     let state = { appHandle, windowId, tree: '' }
     if (!screenOnly) {
-      state = this.target.first ?? await retryRead(() => this.call('getState', { appHandle, windowId, ...treeLimits,
-        ...(mode === 'guide' && { details: true }) }), this.signal)
-      delete this.target.first
+      const details = mode === 'guide' ? { details: true } : {}
+      if (this.target.first) {
+        state = this.target.first
+        delete this.target.first
+        if (state.truncated) {
+          this.expanded = true
+          state = await retryRead(() => this.call('getState', { appHandle, windowId, ...expandedLimits, ...details }), this.signal)
+        }
+      } else {
+        state = await retryRead(() => this.call('getState', { appHandle, windowId,
+          ...(this.expanded ? expandedLimits : treeLimits), ...details }), this.signal)
+        if (state.truncated && !this.expanded) {
+          // Large web pages often exceed the small default tree. Retry once with
+          // a larger bound so exact-title operations can still be proven unique.
+          this.expanded = true
+          state = await retryRead(() => this.call('getState', { appHandle, windowId, ...expandedLimits, ...details }), this.signal)
+        }
+      }
       if (state.appHandle !== appHandle || state.windowId !== windowId || !state.snapshotId) {
         throw new Error('Unexpected observation target')
       }
