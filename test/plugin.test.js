@@ -194,3 +194,20 @@ test('single-use handoff expires inside a slow bridge and changed control cannot
   assert.equal(h.questions.length, 0)
   assert.equal(h.d.calls.filter(c => c.method === 'invoke').length, 1)
 })
+
+test('same-turn replays through a different verb stop at the post-action frame', async () => {
+  const h = harness()
+  const args = { op: 'act', mode: 'background', app: 'Fixture', plan: 'find Increment' }
+  const a = await h.call(args)
+  assert.equal(a.status, 'dispatched')
+  const b = await h.call({ ...args, windowId: 'main', plan: 'invoke 1' })
+  assert.equal(b.status, 'repeat-blocked')
+  assert.equal(b.metrics.dispatched, 0)
+  const c = await h.call({ ...args, windowId: 'main', frame: b.frame, plan: 'invoke 1' })
+  assert.equal(c.status, 'dispatched')
+  const d = await h.call({ ...args, plan: 'click 1' })
+  assert.equal(d.status, 'repeat-blocked')
+  h.listeners['agent/turn-stopping']({ agent: h.agent })
+  assert.equal((await h.call(args)).status, 'dispatched')
+  assert.equal(h.d.calls.filter(c => c.method === 'invoke').length, 3)
+})

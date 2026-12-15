@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { isEnd, limits, parsePlan, shortcut } from './commands.js'
 import { connect } from './connection.js'
@@ -91,7 +92,13 @@ export async function run(args, driver, signal, stats = metrics()) {
   if (target.windows) return finish({ windows: target.windows, status: args.op === 'windows' ? 'listed' : 'select-window' })
   const { windowId } = target
   const surface = new Surface(call, target, signal, stats, args)
+  let lastButton
+  const buttonKey = (frame, name) => createHash('sha256').update(frame).update(name).digest('hex')
   const result = (status, prior) => {
+    if (driver.guard && stats.dispatched && !surface.dirty) {
+      driver.guard.key = lastButton && lastButton.frame !== surface.view.frame
+        ? buttonKey(surface.view.frame, lastButton.name) : null
+    }
     if (!surface.dirty && status !== 'stale') driver.snapshot?.put(target, surface.view)
     return finish({ status, windowId, ...publicFrame(surface.view, args.query, prior) })
   }
@@ -177,6 +184,11 @@ export async function run(args, driver, signal, stats = metrics()) {
           ...(mode === 'guide' && { marker: action.marker }) })
         continue
       }
+      const item = describe(surface.view.elements.get(action.op.params.elementId))
+      const button = item?.role === 'Button' && ['click', 'invoke'].includes(action.op.method)
+      if (button && !args.frame && !stats.dispatched && driver.guard?.key === buttonKey(surface.view.frame, item.name)) {
+        return result('repeat-blocked')
+      }
       if (action.approval) {
         if (surface.dirty) return resultAfterRefresh('reobserve')
         await approve({ app: args.app, windowId, mode, step, label: action.label })
@@ -191,6 +203,7 @@ export async function run(args, driver, signal, stats = metrics()) {
       const response = await call(method, params)
       stats.inputMs += now() - sent
       if (response?.dispatched !== true) throw new Error('Input was not dispatched')
+      lastButton = button ? { name: item.name, frame: surface.view.frame } : undefined
       stats.dispatched++
       surface.dirty = true
       acted = true

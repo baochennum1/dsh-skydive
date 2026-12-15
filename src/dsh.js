@@ -107,7 +107,7 @@ export function createDriver(ctx, exec, route, retained = new Map()) {
       const view = this.snapshot.take(target, args, steps)
       const prior = view && view.tree.length <= 12000 ? { tree: view.tree, meta: compact(view) } : undefined
       const url = JSON.stringify(new URL('./single.js', import.meta.url).href)
-      const request = literal({ args, retained: handle, prior })
+      const request = literal({ args, retained: handle, prior, guard: this.guard })
       const code = '{const mod=await import(' + url + ').catch(()=>null);' +
         'inspect(JSON.stringify(mod ? await mod.single(' + request + ',req=>tools.cua(req)) : {unavailable:true}))}'
       const response = await program(code, 'Invoke window control and verify result', signal)
@@ -124,6 +124,7 @@ export function createDriver(ctx, exec, route, retained = new Map()) {
       }
       if (!response.result) throw new Error(response.error || 'No verified action result')
       const { result, snapshot, started } = response
+      if (this.guard && response.guard) this.guard.key = response.guard.key
       Object.assign(stats, result.metrics, { combined: 1 })
       if (stats.firstInputMs !== null) stats.firstInputMs += started - (performance.timeOrigin + start)
       stats.totalMs = performance.now() - start

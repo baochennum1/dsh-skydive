@@ -21,13 +21,14 @@ export function restore({ captured, ...rest }, tree) {
   return { ...rest, tree, elements: indexRows(tree.split('\n')), at: captured - performance.timeOrigin }
 }
 
-export async function single({ args, retained, prior }, cua) {
+export async function single({ args, retained, prior, guard }, cua) {
   if (!eligible(args, retained)) throw new Error('Invalid single action')
   const stats = metrics()
   const review = new Error('Host review required')
   let snapshot, observed
   const call = (method, params) => cua({ method, params })
   const driver = {
+    guard,
     async call(method, params) {
       const value = await call(method, params)
       if (method === 'getState') observed = value
@@ -53,7 +54,7 @@ export async function single({ args, retained, prior }, cua) {
   try {
     const started = performance.timeOrigin + performance.now()
     const result = await run(args, driver, AbortSignal.timeout(120000), stats)
-    return { result, snapshot, started }
+    return { result, snapshot, started, guard }
   } catch (error) {
     if (error === review && !stats.dispatched) {
       // Only a pre-input approval can return to the host for another observation.

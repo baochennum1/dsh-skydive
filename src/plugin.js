@@ -31,7 +31,10 @@ const parameters = {
 
 function render(_, value) {
   const { image, ...result } = value
-  return [{ type: 'text', text: JSON.stringify(result) }, ...(image ? [image] : [])]
+  const guidance = result.status === 'dispatched' || result.status === 'repeat-blocked'
+    ? 'Check the current tree for the requested result. Do not repeat an input to verify it. Use watch for pending changes.'
+    : undefined
+  return [{ type: 'text', text: JSON.stringify({ guidance, ...result }) }, ...(image ? [image] : [])]
 }
 
 export function apply(ctx, config = {}) {
@@ -41,6 +44,8 @@ export function apply(ctx, config = {}) {
   const active = new Map()
   const handles = new WeakMap()
   const snapshots = new WeakMap()
+  const guards = new WeakMap()
+  ctx.on('agent/turn-stopping', ({ agent }) => { guards.delete(agent) })
   const history = new WeakMap()
   const shutdown = new AbortController()
   const cancel = agent => active.get(agent)?.controller.abort(new Error('Computer use stopped'))
@@ -56,7 +61,7 @@ export function apply(ctx, config = {}) {
   })
   ctx.tools.register({
     name: 'cua_flow', parameters, output: { schema: {}, render },
-    description: 'Window automation. For known labels prefer act with plan (fill, check, uncheck, find) and until. For adaptive tasks pass ONLY op=task, app, mode=background, goal, until, rounds=4. Omit plan for task. Use preview for inspection. Never replay uncertain input.',
+    description: 'Operate one window. For known labels use ONE call {"op":"act","app":"…","mode":"background","plan":"fill Name = Sam\\ncheck Alerts\\nfind Apply","until":"visible success text"}. Include the final button. For dynamic tasks use {"op":"task","app":"…","mode":"background","goal":"…","until":"visible success text","rounds":4}. Never combine goal and plan. Read the returned tree. Never repeat a completed action.',
     async execute(args, exec) {
       const { agent } = exec
       if (!agent || exec.host) throw new Error('A local DSH agent is required')
@@ -84,6 +89,10 @@ export function apply(ctx, config = {}) {
         const retained = handles.get(agent) ?? new Map()
         handles.set(agent, retained)
         const driver = createDriver(ctx, exec, route, retained)
+        if (exec.toolStep) {
+          driver.guard = guards.get(agent) ?? { key: null }
+          guards.set(agent, driver.guard)
+        }
         driver.snapshot = snapshots.get(agent) ?? new Snapshot()
         snapshots.set(agent, driver.snapshot)
         entry.promise = driver.execute(args, signal, stats)
