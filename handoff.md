@@ -1,59 +1,92 @@
 # DSH Skydive 交接
 
-更新于 2026-12-16。交接前的代码基线是本地 `main` 的 `288781d`，工作区干净，未配置 Git 远端。本文之后的提交以 `git log` 为准。
+更新于 2026-12-16。交接前的代码基线是本地 `main` 的 `33c4959`，工作区干净，未配置 Git 远端。本文之后的提交以 `git log` 为准。
 
 ## 接手先看
 
-用户希望在 DeepSeek Harness（DSH）中实现低延迟、流式的电脑操作，尤其想避免模型把一次修改拆成「读界面、改字段、保存、再读界面」四次调用。用户关心真实在线模型下的首动作、总耗时和任务准确率，也想用语音连续下指令、打断执行。
+用户希望在 DeepSeek Harness（DSH）中实现低延迟、流式的电脑操作，尤其想避免模型把一次修改拆成「读界面、改字段、保存、再读界面」四次调用。用户关心真实在线模型下的首动作、总耗时和任务准确率，也想用语音连续下指令、打断执行。本轮还要求加入更复杂的长程真实任务：浏览器里搜索图片资源、通过 cua 在浏览器里玩 2048。
 
-**建议先验证普通自然语言下的自动选路。** 目前最快的一批真实应用测试明确提示模型使用 `apply`。普通调用组反而更慢。还没有证据表明用户只说业务目标就能稳定获得相同收益。语音入口也会走这条执行路径。
+**先看新补的两组证据。** 普通自然语言请求组的真实应用结果是混合的，还没有稳定加速证据；长程真实网页任务已能在必应图片搜索和 2048game.com 上完成，但只有 2 轮。接下来优先补样本、修路由和坚持复核，不要直接引用单批数字作普遍结论。
 
 - 用户要求按功能分层提交，遵循 Conventional Commits。代码、注释和发布文案使用中性表述，不写参考项目的仓库名或来源叙述。保留适用的许可与署名要求。
 - [README.md](README.md) 讲安装、指令和权限。[SKILL.md](SKILL.md) 是提供给 DSH 模型的操作说明。[BENCHMARK.md](BENCHMARK.md) 有测试口径、失败样本及完整表格。
-- [dsh-skydive@0.2.0](https://www.npmjs.com/package/dsh-skydive/v/0.2.0) 已公开发布。发布时回查了 npm 的 `latest` 和 SHA-512，并按包名在独立 DSH Web 配置下载安装、验证入口。用户日常配置未修改。此次发布已完成，无需重发。
-- 本机 `dist/dsh-skydive-0.2.0.tgz` 已被 Git 忽略，其他机器可用 `npm pack dsh-skydive@0.2.0 --registry=https://registry.npmjs.org/` 取回。旧包 `dsh-cua-flow` 注册同名工具，同一配置避免并装。后续发版需更新版本及 README，并核对发布范围和授权。
+- [dsh-skydive@0.2.0](https://www.npmjs.com/package/dsh-skydive/v/0.2.0) 已公开发布。发布时回查了 npm 的 `latest` 和 SHA-512，并按包名在独立 DSH Web 配置下载安装、验证入口。用户日常配置未修改。此次发布已完成，无需重发。本轮没有修改版本号；下一版再更新版本、README 和发布范围。
+- 本机 `dist/` 的旧包被 Git 忽略。旧包 `dsh-cua-flow` 注册同名工具，同一配置避免并装。
+- 交接时 `npm test` 有 108 项通过（交接前为 63 项）。新增测试覆盖字段回显误判、相似按钮、编号变化、错误保存、中断、长程守卫和结果重算。
 
 ## 已实测的结果
 
-macOS arm64，DSH 0.3.0-rc.2，Node 22.22.3。两边均使用 DSH 官方 `deepseek-flash`，推理关闭，默认程序通道。以下每个箭头从内置 `cua_run_code` 指向插件 `cua_flow`，耗时为毫秒，展示各组中位数。
+### 普通自然语言请求（真实应用）
 
-| 真实应用历史批次 | 首动作 | 整轮耗时 | 外层工具调用 | 严格通过 |
-| --- | ---: | ---: | ---: | ---: |
-| [明确提示 apply](bench/apps/workflow-result.json)，6 对 | 1777.5 → 1466.5 | 4589 → 2631.5 | 4.5 → 1.5 | 6/6 → 6/6 |
-| [增加 apply 之前的常规调用](bench/apps/standard-result.json)，12 对 | 2031.5 → 1909.5 | 4286 → 4728.5 | 5 → 4 | 12/12 → 12/12 |
+新增 `FLOW_NATURAL=1` 配对组，两边只收到业务目标、临时进程选择器和相同的后台权限边界，不再附工具用法提示，也不给 `apply`、`act`、`observe`、`rounds`、`until` 参数。每类任务 2 次，交换先后，计时和严格判定同前。基线插件代码是 `0ff24ed`，结果存 [natural-result.json](bench/apps/natural-result.json)。
 
-- 结构化组首动作快 17.5%，整轮快 42.7%。插件 3/6 次仅用一次外层调用，包括两次 Chrome 书签和一次设置。Writer 需要读出预算再计算，用了 2 和 3 次。Chrome 设置的首动作中位数反而从 1720.5 升到 2081.5 ms。常规组整轮慢 10.3%。两批代码和提示不同，均早于最后的语音改动。不能据此声称默认普遍提速或成功率更高。
-- 两批记录的内部规划请求计数 `plans` 都是 0。它们测到了合并操作的收益，尚未覆盖真实应用中动态流式规划的表现。外层工具调用数、模型请求数、原生读写次数分别看 `tools`、`models`、`reads` 和 `inputs`。
-- [早期合成窗口候选版](bench/online/candidate-result.json) 内置 23/24，插件 22/24。相似条目导致混写字段名和重复提交。后续加了语法检查、重放保护和回归测试，仍应在新版本重跑。保留历史失败记录。
-- [单步合并测试](bench/combined-result.json) 在 `8a5af13` 上测得默认新读比内置慢 3.9 ms，显式复用慢 5.7 ms。[此前](bench/macos-result.json) 分别慢 24.3 和 23.7 ms。此处从工具调用计时，不含在线推理，仍有剩余开销。
+| 任务 | 内置首动作 P50 | 插件首动作 P50 | 内置总耗时 P50 | 插件总耗时 P50 | 内置严格通过 | 插件严格通过 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Writer 报告 | 5572 | 4681 | 9761 | 10361 | 0/2 | 0/2 |
+| Chrome 外观 | 3328.5 | 2530.5 | 6234.5 | 7960 | 2/2 | 2/2 |
+| Chrome 书签 | 3209.5 | — | 7284.5 | 2244 | 1/2 | 0/2 |
+| 全样本 | 3689.5 | 2551.5 | 7284.5 | 7960 | 3/6 | 2/6 |
 
-**验收方式** 真实应用全部使用临时进程和合成数据。Writer 解包 ODT 比较五行内容、顺序与预算，未验证富文本样式。Chrome 书签独立检查配置文件中的唯一名称和网址。外观设置用独立观察会话核对三个开关及保留项。严格通过还要求没有额外提交或多余切换、只使用指定工具且正常结束。模型答复 DONE 和工具返回 `dispatched` 都不能单独证明成功。
+- 插件组书签两次都没有产生输入，首动作样本只有 4 个；全样本 P90 总耗时插件 11193 ms、内置 10299 ms。外层工具调用中位数 7.5 对 10 次，模型请求 10.5 对 11.5 次。插件实际 op 共 `windows` 5、`observe` 14、`act` 20、`task` 3；规划请求中位数 0、P90 为 2。误报均为 0，插件组 1 次多余操作。
+- 首版候选在 `d98e84f` 上重跑 2 次（[natural-candidate-result.json](bench/apps/natural-candidate-result.json)）：内置 4/6、插件 1/6；插件首动作 1790.5 ms、总耗时 8676.5 ms，内置 3370.5、7543 ms；插件模型请求中位数 0.5、P90 5，外层调用中位数 11 次，规划请求没有稳定增加。
+- 首版候选的失败样本推动了后续修复：规划器把多行文本写成多条原始 `paste` 行导致语法错误（已明确单行和 `paste-json` 示例）；大网页控件树截断使标签定位失败（已支持一次 4000 元素重读）；临时 AX 读取失败会打断已完成输入的任务（只读重试）；模型在 `observe` 后仍用数字编号逐步操作、任务完成后继续关窗复验直到预算耗尽（已加入工具结果引导，尚未证实足够）。修复后的一轮抽查仍有波动，**还没有最终代码的完整 2 轮自然请求结果**，需要重跑后再下结论。
 
-**计时范围** 从提交用户消息到第一次原生输入请求、Agent 整轮结束。应用初始化、独立打分和人工审批等待不计时。保留失败与重试。未发生输入的任务没有首动作样本，仍进入总耗时及成功率。计时见 [measure.js](bench/online/measure.js)，打分见 [report.js](bench/online/report.js)。
+### 长程浏览器任务（真实网站）
+
+新增 `bench/long`：必应图片搜索「red fox」并打开图片详情；在 2048game.com 用方向键或页面控件把分数玩到至少 100。两边提示同样只给目标、选择器和权限边界；每次最多 180 秒、80 次外层调用、120 次模型请求。独立验收用只读 DevTools 连接核对页面 URL/详情态/已加载大图，以及 `localStorage.gameState.score`，不信任工具回执或模型自述。每类任务 2 次，结果见 [result.json](bench/long/result.json)。
+
+| 任务 | 内置首动作 P50 | 插件首动作 P50 | 内置总耗时 P50 | 插件总耗时 P50 | 内置严格通过 | 插件严格通过 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 图片搜索 | 5201.5 | 2625 | 19945.5 | 17544.5 | 2/2 | 2/2 |
+| 2048 | 3773 | 6964.5 | 88954 | 27804 | 2/2 | 2/2 |
+| 全样本 | 4643 | 3174 | 36714.5 | 18203.5 | 4/4 | 4/4 |
+
+插件组总耗时 P90 为 38982 ms，内置 124665 ms；外层工具调用中位数 9.5 对 22 次，模型请求 12 对 24 次。插件实际 op 为 `observe` 22、`act` 22、`task` 5、`watch` 4、`help` 1；规划请求中位数 1、P90 2。2048 两对插件总耗时 38.98 s 和 16.63 s，内置 53.24 s 和 124.67 s。误报和多余操作均为 0。样本只有 2 轮、单机、单一模型；图片只核对搜索与详情态，不核对图像语义；2048 用的是 DOM 棋盘（可由控件树读取）的站点，画布游戏和 `vision` 路径未验证。结果不能当作普遍提速证明。
+
+### 本轮修复的准确性问题
+
+上一轮残留的字段回显误判已修复。原来只在静态计划恰好以 `find`/`invoke` 结尾时才把 `until` 视为提交回执；加了尾随 `done`/`wait`/`refresh`、使用 `task` 规划器，或 `replace-lines` + `cmd+s` 时，只看字段回显就能误报 `matched`。现在 `submits()` 识别人工计划或规划器任务中的编辑+提交，提交后的 `until` 必须出现在可编辑控件之外的独立文字；单独输入而不提交仍可用输入值确认。相关回归测试见 `test/controls.test.js`，修复前有 4 项专门失败。
+
+### 历史结果与限制
+
+[结构化 apply 组](bench/apps/workflow-result.json)、[常规 act/task 组](bench/apps/standard-result.json)、[合成窗口候选版](bench/online/candidate-result.json)、[单步合并开销](bench/combined-result.json)和[语音转写](bench/voice/result.jsonl)仍是上一轮基线，本轮改动后**尚未重跑**这些批次。[BENCHMARK.md](BENCHMARK.md) 保留了它们的口径与限制：结构化组首动作中位数 1777.5 → 1466.5 ms、整轮 4589 → 2631.5 ms，6/6 对 6/6；常规组整轮反而慢 10.3%；合成窗口候选版内置 23/24、插件 22/24，仍应在新版本重跑。无证据表明自然语言默认路已经有同样收益。
+
+**验收方式** 真实应用全部使用临时进程和合成数据，互不混用；严格通过要求内容正确、一次保存/无多余切换、只用指定工具、正常结束。Writer 解包 ODT 比较五行；Chrome 书签独立读取配置；外观用独立观察核对三个开关和保留项。长程任务额外使用独立 DevTools 连接验证，详见 BENCHMARK。模型回答 DONE 和工具返回 `dispatched` 都不能单独证明成功。
+
+**计时范围** 从提交用户消息到第一次原生输入、到 Agent 整轮结束。应用初始化、独立打分和人工审批等待不计时。保留失败与重试，未发生输入的任务没有首动作样本，仍进入总耗时和成功率。长程任务默认 180 秒超时；应用自然组仍为 75 秒/10 次工具/16 次模型。
 
 ## 代码入口与边界
 
 | 入口 | 读代码时关注 |
 | --- | --- |
-| [plugin.js](src/plugin.js)、[dsh.js](src/dsh.js) | 包名 `dsh-skydive`，配置 ID 和技能名 `cua-flow`，工具名 `cua_flow`。参数、模型提示、每 Agent 互斥与取消、DSH 审批、模型流和传输选择 |
-| [workflow.js](src/workflow.js)、[commands.js](src/commands.js) | `apply` 把菜单、路径、字段、开关和保存编译成一份 `act` 计划。文档用单独的 `replacements`。`task` 仅对明确短句和窄范围中文表单句式做本地解析 |
-| [run.js](src/run.js)、[stream.js](src/stream.js) | 在窗口内执行、逐行消费模型流、按回执提前停止、重新观察和控制预算。多轮动态任务需 `until`，默认一轮，最多六轮 |
-| [surface.js](src/surface.js)、[controls.js](src/controls.js)、[paragraphs.js](src/paragraphs.js) | AX 辅助功能树、唯一控件定位、跨快照重新绑定、值回读和短纯文本文档整行替换。编号会变化。保存前校验内容，保存后仍需独立验收 |
-| [single.js](src/single.js)、[snapshot.js](src/snapshot.js)、[connection.js](src/connection.js) | 已有应用句柄和明确窗口时，单步后台 `find` 或 `invoke` 可合并为一次程序调用。`reuseMs` 需显式传入同一帧和窗口，上限 500 ms，默认关闭 |
-| [ptc.js](src/ptc.js) | 程序环境桥接和 `flow.frames`。按需采样变化帧，有时间和帧数上限。默认保留宿主工具，[直连覆盖](profiles/direct-macos.yml) 会改变原生预设可用工具 |
-| [语音会话](src/voice/session.js)、[原生面板](src/voice/Panel.swift)、[本地转写](src/voice/Transcriber.swift) | 标准预设中由 [语音覆盖配置](profiles/voice-macos.yml) 启用。面板确认的文字走 `task`。首次调用由 [build.js](src/voice/build.js) 编译和本地签名 |
+| [plugin.js](src/plugin.js)、[dsh.js](src/dsh.js) | 包名 `dsh-skydive`，配置 ID 和技能名 `cua-flow`，工具名 `cua_flow`。参数、路由提示、每 Agent 互斥与取消、DSH 审批、模型流和传输选择。规划器提示要求完整标签、单行命令、`paste-json` 多行和 `replace-lines`；`observe` 结果带转向 `task` 的引导 |
+| [workflow.js](src/workflow.js)、[commands.js](src/commands.js) | `apply` 编译菜单、路径、字段、开关和保存；`replacements` 现在可带独立 `until`。`task` 规划器语法包含 `fill`、`check`、`uncheck`、`find`、`menu`、`replace-lines`、`paste-json`；多行文本必须是一行 JSON 字符串 |
+| [run.js](src/run.js)、[stream.js](src/stream.js) | 规划任务默认 3 轮、最多 12 轮，`until` 可选；`refresh` 后在最多 500 ms 内等帧变化并进入下一轮，无变化返回 `no-progress`。规划任务不会在实际观察前因已可见的 `until` 短路；`submits()` 保护提交回执；只读错误重试由 `retryRead` 负责；`task.query` 同时过滤规划器观察 |
+| [surface.js](src/surface.js)、[controls.js](src/controls.js)、[paragraphs.js](src/paragraphs.js) | AX 树、唯一控件定位、跨快照重新绑定、值回读。默认 1200 元素/32 层，遇到 `truncated` 用 4000 元素/48 层重读一次。原生 AX 只读错误（`NATIVE_ERROR`、`Accessibility read...failed`、`AXFocusedWindow`）最多重试 3 次；写操作从不自动重试 |
+| [single.js](src/single.js)、[snapshot.js](src/snapshot.js)、[connection.js](src/connection.js) | 已有句柄和明确窗口时，单步后台 `find`/`invoke` 可合并为一次程序调用；`reuseMs` 仍需显式传同一帧和窗口、上限 500 ms、默认关闭。`connection.connect` 的合并首读也会重试临时 AX 错误 |
+| [ptc.js](src/ptc.js) | 程序环境桥接和 `flow.frames`。默认保留宿主工具；[直连覆盖](profiles/direct-macos.yml)会改变原生预设可用工具 |
+| [语音会话](src/voice/session.js)、[原生面板](src/voice/Panel.swift)、[本地转写](src/voice/Transcriber.swift) | 标准预设中由[语音覆盖配置](profiles/voice-macos.yml)启用。面板确认的文字走 `task`。现在没有独立回执也会传 `rounds:4`，最多 4 轮；首次调用由 [build.js](src/voice/build.js) 编译和本地签名 |
+| [bench/long](bench/long) | 长程真实网页基准：`cdp.js` 只读 DevTools，`desktop.js` 隔离 Chrome，`tasks.js` 任务与独立判定，`host.js` DSH 宿主和守卫，`run.sh` 启动。结果在 `bench/long/result.json` |
 
-默认 `preview`，真实输入由 DSH 授权。保持窗口范围、风险审批、锁屏检查、取消和重复提交保护。不要为降低延迟跳过写后核对或盲目重试。使用独立回执，避免把字段回显或原本就存在的文字算作成功。当前防重只覆盖部分同轮、同帧按钮操作，不能保证任意动作只发生一次。
+默认 `preview`，真实输入由 DSH 授权。保持窗口范围、风险审批、锁屏检查、取消和重复提交保护。不要为降低延迟跳过写后核对或盲目重试。后台键盘输入仍要求目标窗口是应用的焦点窗口；`activate` 需要前台授权，长程基准在观察者进程中把临时 Chrome 带到前台，普通插件调用不自动激活。当前防重只覆盖部分同轮、同帧按钮操作，不能保证任意动作只发生一次。
+
+## 长程基准怎么用、注意什么
+
+- 命令：`FLOW_TRIALS=2 npm run bench:long > long.log; node bench/online/report.js < long.log > bench/long/result.json`；抽查用 `FLOW_ONLY=images` 或 `FLOW_ONLY=game2048`。`FLOW_TIMEOUT`、`FLOW_TOOLS`、`FLOW_MODELS` 可调。
+- 需要 Chrome、网络、已授权辅助功能、解锁的桌面。长时间运行前建议 `caffeinate -d -i -m -u`；本轮曾在测试中遇到系统锁屏导致 `SESSION_LOCKED` / `An unlocked desktop is required`，无效试次不能算完整报告。
+- 独立核对：图片要求当前 URL 是 bing.com 图片搜索、`q` 精确等于任务查询、`view=detailV2`、`mediaurl` 存在且页面有实际加载的大图；2048 要求主机名为 2048game.com 且 `localStorage.gameState.score >= 100`。验证通过只读 CDP，不向被测 Agent 暴露。
+- 守卫允许目标 Chrome 的只读方法和输入，`cua_flow` 必须用给定进程选择器且非 `drive`；其他应用、文件、外部命令和 DevTools 均被拦截。长程组允许截图/vision；自然应用组仍禁止截图。
+- 当前没有多标签页/多窗口、验证码/登录、下载或图像语义检查，也不是任意网站的代表样本。
 
 ## 语音到哪一步了
 
 macOS 26 和相应命令行开发工具，默认关闭。选择明确窗口后点击录音，显示可修改的草稿，确认后执行。单段最多 25 秒，单次面板最多 6 条独立指令、120 秒。可选播报状态。执行中需主动开启停止词监听，也可按 Esc 或用 DSH 停止。没有跨指令对话记忆、常驻录屏、全局快捷键或独立 MCP 服务。未在 Windows 验证。
 
-本机旧语音接口报告可离线识别，实际因 Siri 和听写关闭而失败。现用已安装的 `SpeechTranscriber` 或 `DictationTranscriber`。启动、通信、取消和 [合成语音转写](bench/voice/result.jsonl) 分别测过。两句中文首段约 1.1 秒，「松树」有一次被识别成「松鼠」。保留人工核对。真人麦克风、噪声、播报回声、发出停止指令到停止派发的延迟，以及语音到真实应用的完整链路仍待验证。
+本机旧语音接口报告可离线识别，实际因 Siri 和听写关闭而失败。现用已安装的 `SpeechTranscriber` 或 `DictationTranscriber`。启动、通信、取消和[合成语音转写](bench/voice/result.jsonl)分别测过。两句中文首段约 1.1 秒，「松树」有一次被识别成「松鼠」。保留人工核对。本轮只把无回执确认也改成多轮任务；**语音到真实应用的端到端链路、真人麦克风、噪声、播报回声、停说到停止派发延迟仍未验证**。这是下一轮独立工作。
 
 ## 复现
 
-在仓库根目录运行。无额外 npm 运行依赖。交接时 `npm test` 有 63 项通过。先跑不消耗在线额度的检查。
+在仓库根目录运行。无额外 npm 运行依赖。交接时 `npm test` 有 108 项通过。先跑不消耗在线额度的检查。
 
 ```sh
 git status --short --branch
@@ -61,7 +94,7 @@ npm test
 npm pack --dry-run --cache .local/npm-cache
 ```
 
-下列为可选本机基准。电脑操作需要解锁桌面、DSH 辅助功能权限和 Apple 命令行工具。语音脚本只使用合成文件。需要测试指定压缩包时给电脑操作脚本设置 `FLOW_PACKAGE` 为绝对路径，否则使用当前仓库。
+下列为可选本机基准；电脑操作需要解锁桌面、DSH 辅助功能权限和 Apple 命令行工具。语音脚本只使用合成文件。需要测试指定压缩包时给电脑操作脚本设置 `FLOW_PACKAGE` 为绝对路径，否则使用当前仓库。
 
 ```sh
 export DSH_CLI="${DSH_CLI:-/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh}"
@@ -69,22 +102,27 @@ FLOW_SAMPLES=16 npm run bench:macos
 npm run bench:voice
 ```
 
-以下会使用本机 DSH 在线模型额度。脚本建立临时 `DSH_HOME`，由 DSH 读取已有凭证。无需复制或打印密钥。需要中文 Chrome 和 LibreOffice，测试中保持桌面解锁，避免操作测试窗口和剪贴板。测试授权规则仅用于隔离任务。原始日志留在已忽略的 `.local/`，提交前仅保留审核过的脱敏记录。
+以下会使用本机 DSH 在线模型额度；脚本建立临时 `DSH_HOME`，由 DSH 读取已有凭证。无需复制或打印密钥。需要中文 Chrome 和 LibreOffice，测试中保持桌面解锁（建议 `caffeinate -d -i -m -u`），避免操作测试窗口和剪贴板。原始日志留在已忽略的 `.local/`，提交前只保留审核过的脱敏记录。
 
 ```sh
 mkdir -p .local
 FLOW_TRIALS=2 FLOW_WORKFLOW=0 npm run bench:apps > .local/standard.log
 FLOW_TRIALS=2 FLOW_WORKFLOW=1 npm run bench:apps > .local/workflow.log
-FLOW_SUITE=release FLOW_TRIALS=4 npm run bench:online > .local/online.log
-for group in standard workflow online; do
+FLOW_TRIALS=2 FLOW_NATURAL=1 npm run bench:apps > .local/natural.log
+FLOW_TRIALS=2 npm run bench:long > .local/long.log
+for group in standard workflow natural; do
   node bench/online/report.js < ".local/$group.log" > ".local/$group.json"
 done
+node bench/online/report.js < .local/long.log > .local/long.json
+FLOW_SUITE=release FLOW_TRIALS=4 npm run bench:online > .local/online.log
+node bench/online/report.js < .local/online.log > .local/online.json
 ```
 
-冒烟验证可先设 `FLOW_TRIALS=1`。应用每轮 3 对，合成窗口 release 每轮 6 对。上面的常规组用于同版对照，历史常规组跑过 4 轮。遇到 `SESSION_LOCKED` 等待用户解锁。应用脚本的 `FLOW_START_PAIR` 从指定轮次重新跑，合并日志只保留一条 ROUTE 和每个任务每组每轮一条 TRIAL，缺失样本不要当作完整报告。
+冒烟验证可先设 `FLOW_TRIALS=1`；长程可加 `FLOW_ONLY=images` 或 `FLOW_ONLY=game2048`。应用每轮 3 对，合成窗口 release 每轮 6 对，长程每轮 4 对。应用脚本的 `FLOW_START_PAIR` 从指定轮次重新跑，合并日志只保留一条 ROUTE 和每个任务每组每轮一条 TRIAL；缺失样本不要当作完整报告。
 
 ## 下一步建议，按优先顺序
 
-1. **补齐普通请求基线。** [tasks.js](bench/apps/tasks.js) 的两种分支都有工具使用提示，`FLOW_WORKFLOW=0` 仍提示 `act`。新增只给业务目标和相同权限边界的配对组，保留原组。在同一候选版本上记录实际 `op`、调用数、规划次数、首动作、总耗时 P50/P90、误报和独立验收。当前 `tools` 只记录工具名，`plans` 依赖提示词前缀，修改提示时一起检查计数。
-2. **再改善默认选路。** 让标签和值明确的变更优先合并，依赖读取的任务在同一窗口内观察后继续。用相似按钮、字段回显、控件编号变化、错误保存和中断做回归。以严格成功率和误操作为前提，分别比较每类任务，保留慢例和失败样本。
-3. **补语音端到端测试。** 用合成输入先串起面板、DSH、临时应用和独立验收。真人输入由用户主动开启麦克风。分别测首段转写、确认至首动作、停止至最后一次派发，验证同音词更正和任务中断后不会继续提交。
+1. **在最终代码上重跑普通自然语言的完整 2 轮配对。** 目前完整结果只有修复前基线和首版候选；后续修复只做了单轮抽查。重点记录实际 `op`、规划次数、`mode` 是否漏写导致 `preview`、数字编号误用、完成后多余复核，以及误报和独立验收。自然请求的边界是否要更明确地写「mode=background」需要两边同时考虑，不能只在插件提示里加。
+2. **继续修默认选路，而不是扩大结构化提示。** 标签和值明确时优先一次 `apply`/`act`；需要读取或跨屏时只调用一次 `task`。用相似按钮、字段回显、编号变化、错误保存、预览漏写和中断做回归。`observe` 的转向引导和新版工具描述只做了一轮验证，尚未证明稳定；优先减少 observe/act 碎片和关窗复验，保持写后核对与审批。
+3. **扩大长程任务样本并补真实难度。** 增加图片查询和网站、真实下载/打开结果、画布版 2048 的 `vision` 路径、多标签/多窗口，以及内容级图像验收。把 2 轮扩到更多轮，保留失败和超时；给长程宿主加中途锁屏后的显式暂停/重试或中止记录，避免缺样本日志被误报为完整。不要用工具回执替代 DevTools 验证。
+4. **补语音端到端测试。** 用合成输入先串起面板、DSH、临时应用和独立验收。真人输入由用户主动开启麦克风。分别测首段转写、确认至首动作、停止至最后一次派发，验证同音词更正和任务中断后不会继续提交。当前无回执多轮已打通到 `task`，但面板 UI 自动化、音频文件进入面板和停止时间线仍未实现。
