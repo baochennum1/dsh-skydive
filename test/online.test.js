@@ -25,3 +25,16 @@ test('missing first input is excluded from latency, retained in success denomina
   assert.equal(stats.falseDone, 1)
   assert.throws(() => report('ROUTE {"repetitions":1}'), /Incomplete/)
 })
+
+test('both arms see the same request, without the current review code or the protected toggle state', () => {
+  for (const task of ['form', 'prefs', 'keep', 'review']) {
+    const spec = trial(task, 1, 'mixed')
+    for (const group of ['builtin', 'flow']) {
+      const message = prompt(spec, 'test', group)
+      assert.ok(message.includes(spec.goal))
+      assert.ok(message.includes(spec.until))
+      assert.ok(!message.includes(spec.reference))
+      assert.ok(!message.includes('alternate'))
+    }
+  }
+})

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { trial, tasks, prompt } from './cases.js'
+import { trial, suites, prompt } from './cases.js'
 
 import { score } from './report.js'
 
@@ -23,6 +23,8 @@ export function apply(ctx) {
   const read = () => JSON.parse(readFileSync(file, 'utf8'))
   const route = ctx.agentDefaultModel.currentSelection()
   assert.equal(route.provider, 'deepseek-official')
+  const suite = process.env.FLOW_SUITE ?? 'stream'
+  assert.ok(Object.hasOwn(suites, suite))
   const repetitions = Number(process.env.FLOW_TRIALS ?? 3)
   assert.ok(Number.isInteger(repetitions) && repetitions >= 1 && repetitions <= 5)
   let current
@@ -137,10 +139,10 @@ export function apply(ctx) {
   }
 
   async function main() {
-    console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions }))
+    console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions, suite }))
     for (let i = 0; i < repetitions; i++) {
-      for (const [j, task] of tasks.entries()) {
-        const spec = trial(task, i)
+      for (const [j, task] of suites[suite].entries()) {
+        const spec = trial(task, i, suite)
         const order = (i + j) % 2 ? ['flow', 'builtin'] : ['builtin', 'flow']
         for (const group of order) await run(group, spec, i + 1)
       }

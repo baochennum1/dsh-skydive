@@ -3,6 +3,7 @@ import Cocoa
 // A disposable local app. Only the fixture and the scorer see its state file.
 struct Trial: Decodable {
     let nonce: String
+    let alternate: Bool
     let task: String
     let title: String
     let owner: String
@@ -58,7 +59,7 @@ final class Desk: NSObject {
         attempts = 0
         mistakes = 0
         success = false
-        heading.stringValue = ["form": "Edit draft", "prefs": "Preferences",
+        heading.stringValue = ["form": "Edit draft", "prefs": "Preferences", "keep": "Preferences", "review": "Review desk",
                                "lookup": "Local catalog", "route": "Transfer desk"][spec.task]!
         note.stringValue = "Ready"
         place(heading, 24, 233, 420)
@@ -68,9 +69,9 @@ final class Desk: NSObject {
             field(titleField, "Title", 192)
             field(ownerField, "Owner", 145)
             button("Save draft", 58)
-        case "prefs":
-            mail.state = .on
-            sound.state = .off
+        case "prefs", "keep":
+            mail.state = spec.task == "keep" && spec.alternate ? .off : .on
+            sound.state = spec.task == "keep" && !spec.alternate ? .on : .off
             compact.state = .on
             for (i, b) in [mail, sound, compact].enumerated() {
                 b.target = self
@@ -114,7 +115,17 @@ final class Desk: NSObject {
             b.isEnabled = false
             heading.stringValue = "Current reference " + trial.reference
             field(ownerField, "Reference", 130)
-            button("Record", 58)
+            if trial.task == "review" {
+                let old = "Previous " + String(trial.reference.dropLast()) + "X"
+                let fresh = "Current " + trial.reference
+                heading.stringValue = (trial.alternate ? [fresh, old] : [old, fresh]).joined(separator: "   /   ")
+                button(trial.alternate ? "Record" : "Record copy", 58)
+                button(trial.alternate ? "Record copy" : "Record", 58, 236)
+            } else {
+                button("Record", 58)
+            }
+        case "Record copy":
+            check(false, "")
         case "Record":
             check(ownerField.stringValue == trial.reference, "Reference recorded")
         case "Email alerts", "Sound", "Compact layout":
@@ -131,7 +142,7 @@ final class Desk: NSObject {
         let correct: Bool
         switch t.task {
         case "form": correct = titleField.stringValue == t.title && ownerField.stringValue == t.owner
-        case "prefs": correct = mail.state == .off && sound.state == .on && compact.state == .on
+        case "prefs", "keep": correct = mail.state == .off && sound.state == .on && compact.state == .on
         case "lookup": correct = titleField.stringValue == t.query && events.last == "Pick " + t.query + "-B"
         default: correct = ownerField.stringValue == t.reference
         }

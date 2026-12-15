@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { tasks } from './cases.js'
+import { suites } from './cases.js'
 
 export function score(row, { correct, attempts, mistakes }) {
   const assigned = row.group === 'flow' ? 'cua_flow' : 'cua_run_code'
@@ -34,6 +34,7 @@ export function report(log) {
   const routes = records('ROUTE')
   assert.equal(routes.length, 1)
   const [route] = routes
+  const tasks = suites[route.suite ?? 'stream']
   const rows = records('TRIAL')
   const paired = []
   assert.equal(rows.length, route.repetitions * tasks.length * 2, 'Incomplete run')
