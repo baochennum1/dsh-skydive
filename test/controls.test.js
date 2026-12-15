@@ -166,3 +166,15 @@ test('line edits preserve untouched paragraphs, require full selection and verif
   await assert.rejects(execute(d, { plan }), /exactly once/)
   assert.ok(!d.calls.some(c => c.method === 'paste'))
 })
+
+test('checkbox assertions use exact unique labels and fresh state while queries accept alternatives', async () => {
+  const d = form()
+  const r = await execute(d, { plan: 'expect Notes = 0\nexpect Title', query: 'Notes | Title', until: undefined })
+  assert.equal(r.status, 'matched')
+  assert.equal(r.metrics.reads, 1)
+  assert.match(r.tree, /Notes/)
+  assert.match(r.tree, /Title/)
+  assert.doesNotMatch(r.tree, /Save/)
+  d.tree += '\n- [9] AXStaticText "Notes = 1"'
+  assert.equal((await execute(d, { plan: 'expect Notes = 1' })).status, 'expectation-failed')
+})

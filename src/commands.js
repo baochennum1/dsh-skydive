@@ -3,7 +3,7 @@ export const plannerGrammar = `One command per line. Coordinates are integers in
 invoke ID | find UNIQUE_LABEL | click ID | click X Y [double|right] | move X Y
 hold X Y MS | drag X Y X Y | scroll down|up|left|right LINES [X Y] (1..10)
 type TEXT | paste TEXT | paste-json JSON_STRING | set ID TEXT | select ID TEXT | key cmd+shift+a
-show | activate | wait MS (1..2000) | expect VISIBLE_TEXT | refresh | done
+show | activate | wait MS (1..2000) | expect VISIBLE_TEXT | expect CHECKBOX_LABEL = 0|1 | refresh | done
 IDs are from [ID] in the current accessibility tree. Text is literal after one space.
 Use refresh to end a burst and request another observation. Use done to request verification.`
 

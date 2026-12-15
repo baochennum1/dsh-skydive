@@ -5,7 +5,7 @@ import { connect } from './connection.js'
 import { describe, locate, postcondition, rebind } from './controls.js'
 import { replaceLines } from './paragraphs.js'
 import { decode } from './stream.js'
-import { contains, publicFrame, resolve, Surface } from './surface.js'
+import { contains, publicFrame, resolve, satisfies, Surface } from './surface.js'
 
 const now = () => performance.now()
 const modes = ['preview', 'guide', 'background', 'drive']
@@ -148,7 +148,9 @@ export async function run(args, driver, signal, stats = metrics()) {
         if (live && step.op === 'wait') await delay(step.ms, undefined, { signal })
         if (live && step.op === 'expect') {
           if (args.screenOnly) throw new Error('Expect needs accessibility text')
-          if (!await surface.poll({ until: step.text, timeout })) return result('expectation-failed')
+          const recent = !surface.dirty && now() - surface.view.at <= 100
+          if (!(recent && satisfies(surface.view, step.text)) &&
+              !await surface.poll({ assertion: step.text, timeout })) return result('expectation-failed')
           checked = true
         }
         trace.push({ op: step.op })

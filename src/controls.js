@@ -56,3 +56,9 @@ export function postcondition(step, view, id) {
   else return
   return next => unique(next, item.name, [item.role])?.value === value
 }
+
+// State predicates are deliberately narrower than substring searches.
+export function checkboxMatches(view, expression) {
+  const match = /^(.+) = ([01])$/.exec(expression)
+  return match && unique(view, match[1], ['CheckBox'])?.value === match[2]
+}

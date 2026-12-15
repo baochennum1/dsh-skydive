@@ -14,7 +14,7 @@ const parameters = {
     op: { type: 'string', enum: ['status', 'apps', 'windows', 'observe', 'watch', 'act', 'task', 'history', 'stop'] },
     app: string('Application selector for windows/observe/watch/act/task. DSH may launch it after approval.'),
     windowId: string('Explicit DSH window ID. Omit only with one visible window.'),
-    query: string('Filter AX lines or search installed apps.'),
+    query: string('Filter AX lines by literal terms separated by |, or search installed apps.'),
     frame: string('Prior frame for change detection or stale input rejection.'),
     mode: { type: 'string', enum: ['preview', 'guide', 'background', 'drive'],
       description: 'Preview by default. Background sends app input. Drive requests DSH system input where supported.' },

@@ -1,4 +1,4 @@
-import { describe } from './controls.js'
+import { checkboxMatches, describe } from './controls.js'
 import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -35,7 +35,9 @@ export function publicFrame(view, query, prior) {
   const result = { frame: view.frame, capturedAt: view.time, incomplete: view.incomplete }
   if (prior === view.frame) return { ...result, changed: false }
   if (prior) result.changed = true
-  let text = query ? view.tree.split('\n').filter(row => contains(row, query)).join('\n') : view.tree
+  const terms = query?.split('|').map(s => s.trim()).filter(Boolean)
+  if (terms && !terms.length) terms.push(query)
+  let text = terms?.length ? view.tree.split('\n').filter(row => terms.some(t => contains(row, t))).join('\n') : view.tree
   if (text.length > 12000) {
     // Drop generic containers and provider metadata before truncating a large window.
     // Preserve quoted text verbatim. Execution always resolves against the full tree.
@@ -49,6 +51,10 @@ export function publicFrame(view, query, prior) {
   result.tree = text.slice(0, 12000)
   if (view.image) result.image = view.image
   return result
+}
+
+export function satisfies(view, assertion) {
+  return checkboxMatches(view, assertion) ?? contains(view.tree, assertion)
 }
 
 export function contains(text, query) {
@@ -187,12 +193,12 @@ export class Surface {
     return next
   }
 
-  async poll({ until, frame, timeout }) {
+  async poll({ until, frame, timeout, assertion }) {
     const deadline = performance.now() + timeout
     let pause = 35
     for (;;) {
       const view = await this.read()
-      if (until ? contains(view.tree, until) : view.frame !== frame) return true
+      if (assertion ? satisfies(view, assertion) : until ? contains(view.tree, until) : view.frame !== frame) return true
       const left = deadline - performance.now()
       if (left <= 0) return false
       await delay(Math.min(left, pause), undefined, { signal: this.signal })
