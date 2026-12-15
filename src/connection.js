@@ -15,5 +15,11 @@ export async function connect(request, call) {
     if (op === 'windows' || visible.length !== 1) return { appHandle, windows }
     selected = visible[0].windowId
   }
-  return { appHandle, windowId: selected, caps }
+  const target = { appHandle, windowId: selected, caps }
+  if (request.read) {
+    const start = Date.now()
+    target.first = await call('getState', { appHandle, windowId: selected, ...request.read })
+    target.readMs = Date.now() - start
+  }
+  return target
 }

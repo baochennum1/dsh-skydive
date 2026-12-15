@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 
+export const treeLimits = Object.freeze({ maxElements: 1200, maxDepth: 32 })
 const secure = /AXSecureTextField|AXSecureInput|password(?:field| edit)|密码框/i
 const actionable = /^\s*-?\s*\[([\w.:-]+)\]\s+/
 const costly = /\b(send|submit|purchase|pay|buy|checkout|delete|remove|trash|erase|confirm|post|publish|transfer|allow|grant|install|subscribe|share|discard|sign in|password|token|secret)\b|发送|提交|支付|购买|删除|移除|确认|转账|授权|发布|分享|密码|密钥|安装|允许/iu
@@ -16,7 +17,7 @@ export function summarize(state, image) {
   }
   const bounds = state.windows?.find(w => w.windowId === state.windowId)?.bounds
   const material = [state.appHandle, state.windowId, state.focusedWindowId, bounds, state.truncated,
-    state.hasUnreadableElements, tree, image?.attachment?.sha256 ?? image?.attachment?.attachmentId]
+    state.hasUnreadableElements, tree, image?.attachment?.attachmentId ?? image?.attachmentId]
   const frame = createHash('sha256').update(JSON.stringify(material)).digest('hex').slice(0, 24)
   return { frame, tree, elements, image, at: performance.now(), time: Date.now(),
     snapshotId: state.snapshotId, focused: state.focusedWindowId,
@@ -116,7 +117,8 @@ export class Surface {
   async read() {
     const { appHandle, windowId } = this.target
     const start = performance.now()
-    const state = await this.call('getState', { appHandle, windowId, maxElements: 1200, maxDepth: 32 })
+    const state = this.target.first ?? await this.call('getState', { appHandle, windowId, ...treeLimits })
+    delete this.target.first
     if (state.appHandle !== appHandle || state.windowId !== windowId || !state.snapshotId) {
       throw new Error('Unexpected observation target')
     }

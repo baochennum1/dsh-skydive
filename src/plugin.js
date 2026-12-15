@@ -60,6 +60,11 @@ export function apply(ctx, config = {}) {
       const { agent } = exec
       if (!agent || exec.host) throw new Error('A local DSH agent is required')
       validate(args)
+      if (exec.parent && ctx.tools.get('run_code', agent)) {
+        const url = JSON.stringify(new URL('./ptc.js', import.meta.url).href)
+        return { status: 'ptc', instruction: 'Initialize once in run_code, then call await flow(args). No input was dispatched.',
+          code: 'var { connectFlow } = await import(' + url + '); var flow = connectFlow(() => tools)' }
+      }
       if (args.op === 'history') return { runs: history.get(agent) ?? [] }
       if (args.op === 'stop') {
         const stopping = active.has(agent)

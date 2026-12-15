@@ -11,12 +11,14 @@
   },
   "main": "./src/plugin.js",
   "exports": {
-    ".": "./src/plugin.js"
+    ".": "./src/plugin.js",
+    "./ptc": "./src/ptc.js"
   },
   "files": [
     "src",
     "SKILL.md",
-    "cordis.patch.yml"
+    "cordis.patch.yml",
+    "profiles"
   ],
   "dsh": {
     "bundle": {
