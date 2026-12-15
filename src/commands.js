@@ -2,7 +2,7 @@
 export const plannerGrammar = `One command per line. Coordinates are integers in window thousandths (0..999).
 invoke ID | find UNIQUE_LABEL | click ID | click X Y [double|right] | move X Y
 hold X Y MS | drag X Y X Y | scroll down|up|left|right LINES [X Y] (1..10)
-type TEXT | paste TEXT | set ID TEXT | select ID TEXT | key cmd+shift+a
+type TEXT | paste TEXT | paste-json JSON_STRING | set ID TEXT | select ID TEXT | key cmd+shift+a
 show | activate | wait MS (1..2000) | expect VISIBLE_TEXT | refresh | done
 IDs are from [ID] in the current accessibility tree. Text is literal after one space.
 Use refresh to end a burst and request another observation. Use done to request verification.`
@@ -72,6 +72,12 @@ export function command(line) {
       if (mods.includes(undefined) || new Set(mods).size !== mods.length ||
           !/^(?:[a-z0-9._,;\-=/\[\]]|f(?:[1-9]|1[0-9]|20)|enter|return|tab|space|esc|escape|backspace|delete|forwarddelete|up|down|left|right|home|end|pageup|pagedown)$/.test(key)) invalid()
       return { op, key, mods }
+    }
+    case 'paste-json': {
+      let value
+      try { value = JSON.parse(text()) } catch { invalid() }
+      if (typeof value !== 'string' || !value.length || /[\x00-\x08\x0b-\x1f\x7f]/u.test(value)) invalid()
+      return { op: 'paste', text: value }
     }
     case 'type': case 'paste':
       return { op, text: text() }

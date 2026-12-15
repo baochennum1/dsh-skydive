@@ -35,7 +35,16 @@ export function publicFrame(view, query, prior) {
   const result = { frame: view.frame, capturedAt: view.time, incomplete: view.incomplete }
   if (prior === view.frame) return { ...result, changed: false }
   if (prior) result.changed = true
-  const text = query ? view.tree.split('\n').filter(row => contains(row, query)).join('\n') : view.tree
+  let text = query ? view.tree.split('\n').filter(row => contains(row, query)).join('\n') : view.tree
+  if (text.length > 12000) {
+    // Drop generic containers and provider metadata before truncating a large window.
+    // Preserve quoted text verbatim. Execution always resolves against the full tree.
+    text = text.split('\n').map(line => line.trim())
+      .filter(line => !/^- (?:\[[^\]]+\] )?AXGroup(?: expanded=false)?$/.test(line))
+      .map(line => line.replace(/"(?:[^"\\]|\\.)*"| (?:expanded=false|selection=(?:unavailable|\[[\d,]+\])|selectionWritable=\w+|valueWritable=false)(?= |$)/g,
+        token => token.startsWith('"') ? token : '')).join('\n')
+    result.compact = true
+  }
   if (text.length > 12000) result.incomplete = true
   result.tree = text.slice(0, 12000)
   if (view.image) result.image = view.image
@@ -65,7 +74,8 @@ export function resolve(step, view, target, mode) {
   const drive = mode === 'drive'
   let row, id = step.id
   if (step.op === 'find') {
-    const hits = [...view.elements].filter(([, label]) => label && contains(label, step.text))
+    const hits = [...view.elements].filter(([, label]) => label &&
+      !/^\s*-?\s*\[[^\]]+\] AX(?:StaticText|Heading|Group|Window|WebArea)\b/.test(label) && contains(label, step.text))
     // Prefer a unique full title over longer alternatives. Only disambiguate when
     // every candidate has a recognized title. Never use selection order as a tie-break.
     const controls = hits.map(([, label]) => describe(label))
@@ -143,7 +153,7 @@ export function resolve(step, view, target, mode) {
   const op = { method, params: { ...scope, ...params, ...(system && { useSystemInput: true }) } }
   const keyRisk = step.op === 'key' && (['return', 'enter', 'delete', 'forwarddelete', 'backspace', 'space'].includes(step.key) ||
     step.mods.some(m => ['control', 'command', 'win'].includes(m)) && !['a', 'c', 'f', 'l', 't', 'tab'].includes(step.key))
-  const approval = system || step.op === 'activate' || keyRisk || costly.test(row?.split(' actions=')[0] ?? '') || costly.test(step.text ?? '') ||
+  const approval = system || (step.op === 'paste' && /[\n\t]/.test(step.text)) || step.op === 'activate' || keyRisk || costly.test(row?.split(' actions=')[0] ?? '') || costly.test(step.text ?? '') ||
     (!row && ['click', 'hold', 'drag'].includes(step.op))
   return { op, approval, label: row?.slice(0, 240) ?? '', marker: mode === 'guide' ? marker(step, row, view.bounds) : null }
 }

@@ -104,3 +104,23 @@ test('confused label plus ID syntax cannot silently write the label and submit',
   await execute(d, { plan: 'fill Title = Title = Blue\nfind Save' })
   assert.equal(d.sent[0].value, 'Title = Blue')
 })
+
+test('nested static text does not shadow a button and large trees keep late controls', async () => {
+  const d = fixture()
+  d.tree = '    - [9] AXGroup expanded=false\n'.repeat(420).replaceAll('[9] ', '') +
+    '- [1] AXButton expanded=false "Open"\n  - [5] AXStaticText expanded=false = "Open" selection=[0,0]'
+  const result = await execute(d, { plan: 'find Open', until: undefined })
+  assert.equal(result.compact, true)
+  assert.ok(result.tree.includes('[1] AXButton "Open"'))
+  assert.equal(result.metrics.dispatched, 1)
+})
+
+test('multiline paste is literal data, requires approval and cannot inject command lines', async () => {
+  const d = fixture()
+  const text = 'row\ninvoke 1\nx\ty'
+  await execute(d, { plan: 'paste-json ' + JSON.stringify(text), until: undefined })
+  assert.equal(d.approvals.length, 1)
+  assert.equal(d.calls.find(c => c.method === 'paste').params.text, text)
+  assert.ok(!d.calls.find(c => c.method === 'invoke'))
+  await assert.rejects(execute(d, { plan: 'paste-json ["x"]' }), /Invalid/)
+})
