@@ -1,18 +1,18 @@
 # DSH Skydive 交接
 
-更新于 2026-12-16。交接前的代码基线是本地 `main` 的 `33c4959`，工作区干净，未配置 Git 远端。本文之后的提交以 `git log` 为准。
+更新于 2026-12-16。交接前的代码基线是本地 `main` 的 `3c3728a`，工作区干净，未配置 Git 远端。本文之后的提交以 `git log` 为准。
 
 ## 接手先看
 
-用户希望在 DeepSeek Harness（DSH）中实现低延迟、流式的电脑操作，尤其想避免模型把一次修改拆成「读界面、改字段、保存、再读界面」四次调用。用户关心真实在线模型下的首动作、总耗时和任务准确率，也想用语音连续下指令、打断执行。本轮还要求加入更复杂的长程真实任务：浏览器里搜索图片资源、通过 cua 在浏览器里玩 2048。
+用户希望在 DeepSeek Harness（DSH）中实现低延迟、流式的电脑操作，尤其想避免模型把一次修改拆成「读界面、改字段、保存、再读界面」四次调用。用户关心真实在线模型下的首动作、总耗时和任务准确率，也想用语音连续下指令、打断执行。上一轮加入了长程真实任务：浏览器里搜索图片资源、通过 cua 在浏览器里玩 2048；本轮又要求把 2048 长局目标拉到 10000 分继续测。
 
-**先看新补的两组证据。** 普通自然语言请求组的真实应用结果是混合的，还没有稳定加速证据；长程真实网页任务已能在必应图片搜索和 2048game.com 上完成，但只有 2 轮。接下来优先补样本、修路由和坚持复核，不要直接引用单批数字作普遍结论。
+**先看新补的两组证据。** 普通自然语言请求组的真实应用结果是混合的，还没有稳定加速证据；长程真实网页任务在 100 分短局上完成了 2 轮。10000 分长局多次探索最高只到约 3200 分，是明确的失败项，不要当作已完成；下一步优先解决长局策略与稳定性，再补样本和路由。
 
 - 用户要求按功能分层提交，遵循 Conventional Commits。代码、注释和发布文案使用中性表述，不写参考项目的仓库名或来源叙述。保留适用的许可与署名要求。
 - [README.md](README.md) 讲安装、指令和权限。[SKILL.md](SKILL.md) 是提供给 DSH 模型的操作说明。[BENCHMARK.md](BENCHMARK.md) 有测试口径、失败样本及完整表格。
 - [dsh-skydive@0.2.0](https://www.npmjs.com/package/dsh-skydive/v/0.2.0) 已公开发布。发布时回查了 npm 的 `latest` 和 SHA-512，并按包名在独立 DSH Web 配置下载安装、验证入口。用户日常配置未修改。此次发布已完成，无需重发。本轮没有修改版本号；下一版再更新版本、README 和发布范围。
 - 本机 `dist/` 的旧包被 Git 忽略。旧包 `dsh-cua-flow` 注册同名工具，同一配置避免并装。
-- 交接时 `npm test` 有 108 项通过（交接前为 63 项）。新增测试覆盖字段回显误判、相似按钮、编号变化、错误保存、中断、长程守卫和结果重算。
+- 交接时 `npm test` 有 110 项通过（交接前为 63 项）。新增测试覆盖字段回显误判、相似按钮、编号变化、错误保存、中断、长程守卫、方向键别名、聚焦报告和结果重算。
 
 ## 已实测的结果
 
@@ -43,6 +43,12 @@
 
 插件组总耗时 P90 为 38982 ms，内置 124665 ms；外层工具调用中位数 9.5 对 22 次，模型请求 12 对 24 次。插件实际 op 为 `observe` 22、`act` 22、`task` 5、`watch` 4、`help` 1；规划请求中位数 1、P90 2。2048 两对插件总耗时 38.98 s 和 16.63 s，内置 53.24 s 和 124.67 s。误报和多余操作均为 0。样本只有 2 轮、单机、单一模型；图片只核对搜索与详情态，不核对图像语义；2048 用的是 DOM 棋盘（可由控件树读取）的站点，画布游戏和 `vision` 路径未验证。结果不能当作普遍提速证明。
 
+### 2048 10000 分长局（本轮新增，未达到）
+
+用户要求把 2048 长局拉到 10000 分试测。新增可选的 `game2048long` 任务（`FLOW_ONLY=game2048long`，不在默认 `long` 套件中；默认套件仍是图片搜索和 100 分 2048）。目标为同一 2048game.com 页面单局至少 10000 分；goal 带简单策略提示（最大块保持在角落、以左/下为主、尽量不按上、一次观察约 12 步再观察）和只用方向键、不要滚动/拖拽/点击地址栏的边界。建议运行：`FLOW_ONLY=game2048long FLOW_GROUP=flow FLOW_TRIALS=1 FLOW_TIMEOUT=1800000 FLOW_TOOLS=1500 FLOW_MODELS=1500 npm run bench:long > long-10k.log`。
+
+本轮做了 5 次插件组探索（最长约 10.8 分钟；未纳入正式 `result.json`）：页面 `bestScore` 峰值约为 1924、4、420、3196、1536，**均未达到 10000**；多次在 1000–3200 分 Game Over 后用 Try again 重开。一次 135 秒的完整 trial 为 93 次工具、101 次模型请求、最终 4 分、`end=completed`、`claimed=false`。过程中还修复了两个验收问题：`gameState` 在游戏结束时会被站点清除，DOM 兜底文本里 `分数` 与 `+增量` 相连会把 2328 误读成 23288，现已只取第一个整数；`game2048long` 判定取 `score` 与 `bestScore` 的较大值，避免已在上一局达到目标却因重开而漏判。内置组 10000 分长局未跑。
+
 ### 本轮修复的准确性问题
 
 上一轮残留的字段回显误判已修复。原来只在静态计划恰好以 `find`/`invoke` 结尾时才把 `until` 视为提交回执；加了尾随 `done`/`wait`/`refresh`、使用 `task` 规划器，或 `replace-lines` + `cmd+s` 时，只看字段回显就能误报 `matched`。现在 `submits()` 识别人工计划或规划器任务中的编辑+提交，提交后的 `until` 必须出现在可编辑控件之外的独立文字；单独输入而不提交仍可用输入值确认。相关回归测试见 `test/controls.test.js`，修复前有 4 项专门失败。
@@ -53,28 +59,29 @@
 
 **验收方式** 真实应用全部使用临时进程和合成数据，互不混用；严格通过要求内容正确、一次保存/无多余切换、只用指定工具、正常结束。Writer 解包 ODT 比较五行；Chrome 书签独立读取配置；外观用独立观察核对三个开关和保留项。长程任务额外使用独立 DevTools 连接验证，详见 BENCHMARK。模型回答 DONE 和工具返回 `dispatched` 都不能单独证明成功。
 
-**计时范围** 从提交用户消息到第一次原生输入、到 Agent 整轮结束。应用初始化、独立打分和人工审批等待不计时。保留失败与重试，未发生输入的任务没有首动作样本，仍进入总耗时和成功率。长程任务默认 180 秒超时；应用自然组仍为 75 秒/10 次工具/16 次模型。
+**计时范围** 从提交用户消息到第一次原生输入、到 Agent 整轮结束。应用初始化、独立打分和人工审批等待不计时。保留失败与重试，未发生输入的任务没有首动作样本，仍进入总耗时和成功率。默认长程任务 180 秒超时；`game2048long` 聚焦运行建议 1800 秒、1500 次工具/模型。应用自然组仍为 75 秒/10 次工具/16 次模型。
 
 ## 代码入口与边界
 
 | 入口 | 读代码时关注 |
 | --- | --- |
 | [plugin.js](src/plugin.js)、[dsh.js](src/dsh.js) | 包名 `dsh-skydive`，配置 ID 和技能名 `cua-flow`，工具名 `cua_flow`。参数、路由提示、每 Agent 互斥与取消、DSH 审批、模型流和传输选择。规划器提示要求完整标签、单行命令、`paste-json` 多行和 `replace-lines`；`observe` 结果带转向 `task` 的引导 |
-| [workflow.js](src/workflow.js)、[commands.js](src/commands.js) | `apply` 编译菜单、路径、字段、开关和保存；`replacements` 现在可带独立 `until`。`task` 规划器语法包含 `fill`、`check`、`uncheck`、`find`、`menu`、`replace-lines`、`paste-json`；多行文本必须是一行 JSON 字符串 |
+| [workflow.js](src/workflow.js)、[commands.js](src/commands.js) | `apply` 编译菜单、路径、字段、开关和保存；`replacements` 现在可带独立 `until`。`task` 规划器语法包含 `fill`、`check`、`uncheck`、`find`、`menu`、`replace-lines`、`paste-json`；多行文本必须是一行 JSON 字符串。`key` 接受 `ArrowLeft` 等方向键名和 `press`/`pressKey` 别名，并允许裸 `Left`/`Right`/`Up`/`Down` |
 | [run.js](src/run.js)、[stream.js](src/stream.js) | 规划任务默认 3 轮、最多 12 轮，`until` 可选；`refresh` 后在最多 500 ms 内等帧变化并进入下一轮，无变化返回 `no-progress`。规划任务不会在实际观察前因已可见的 `until` 短路；`submits()` 保护提交回执；只读错误重试由 `retryRead` 负责；`task.query` 同时过滤规划器观察 |
 | [surface.js](src/surface.js)、[controls.js](src/controls.js)、[paragraphs.js](src/paragraphs.js) | AX 树、唯一控件定位、跨快照重新绑定、值回读。默认 1200 元素/32 层，遇到 `truncated` 用 4000 元素/48 层重读一次。原生 AX 只读错误（`NATIVE_ERROR`、`Accessibility read...failed`、`AXFocusedWindow`）最多重试 3 次；写操作从不自动重试 |
 | [single.js](src/single.js)、[snapshot.js](src/snapshot.js)、[connection.js](src/connection.js) | 已有句柄和明确窗口时，单步后台 `find`/`invoke` 可合并为一次程序调用；`reuseMs` 仍需显式传同一帧和窗口、上限 500 ms、默认关闭。`connection.connect` 的合并首读也会重试临时 AX 错误 |
 | [ptc.js](src/ptc.js) | 程序环境桥接和 `flow.frames`。默认保留宿主工具；[直连覆盖](profiles/direct-macos.yml)会改变原生预设可用工具 |
 | [语音会话](src/voice/session.js)、[原生面板](src/voice/Panel.swift)、[本地转写](src/voice/Transcriber.swift) | 标准预设中由[语音覆盖配置](profiles/voice-macos.yml)启用。面板确认的文字走 `task`。现在没有独立回执也会传 `rounds:4`，最多 4 轮；首次调用由 [build.js](src/voice/build.js) 编译和本地签名 |
-| [bench/long](bench/long) | 长程真实网页基准：`cdp.js` 只读 DevTools，`desktop.js` 隔离 Chrome，`tasks.js` 任务与独立判定，`host.js` DSH 宿主和守卫，`run.sh` 启动。结果在 `bench/long/result.json` |
+| [bench/long](bench/long) | 长程真实网页基准：`cdp.js` 只读 DevTools，`desktop.js` 隔离 Chrome，`tasks.js` 任务与独立判定（默认套件 `images`、`game2048`；可选 `game2048long` 10000 分），`host.js` DSH 宿主、守卫、进度日志和 `FLOW_GROUP`，`run.sh` 启动。默认结果在 `bench/long/result.json`；`report.js` 按 ROUTE 的 `tasks`/`groups` 校验聚焦运行 |
 
 默认 `preview`，真实输入由 DSH 授权。保持窗口范围、风险审批、锁屏检查、取消和重复提交保护。不要为降低延迟跳过写后核对或盲目重试。后台键盘输入仍要求目标窗口是应用的焦点窗口；`activate` 需要前台授权，长程基准在观察者进程中把临时 Chrome 带到前台，普通插件调用不自动激活。当前防重只覆盖部分同轮、同帧按钮操作，不能保证任意动作只发生一次。
 
 ## 长程基准怎么用、注意什么
 
-- 命令：`FLOW_TRIALS=2 npm run bench:long > long.log; node bench/online/report.js < long.log > bench/long/result.json`；抽查用 `FLOW_ONLY=images` 或 `FLOW_ONLY=game2048`。`FLOW_TIMEOUT`、`FLOW_TOOLS`、`FLOW_MODELS` 可调。
+- 命令：`FLOW_TRIALS=2 npm run bench:long > long.log; node bench/online/report.js < long.log > bench/long/result.json`；抽查用 `FLOW_ONLY=images` 或 `FLOW_ONLY=game2048`。`FLOW_TIMEOUT`、`FLOW_TOOLS`、`FLOW_MODELS` 可调；`FLOW_GROUP=flow|builtin` 可只跑一臂。
+- 10000 分长局：`FLOW_ONLY=game2048long FLOW_GROUP=flow FLOW_TRIALS=1 FLOW_TIMEOUT=1800000 FLOW_TOOLS=1500 FLOW_MODELS=1500 npm run bench:long > long-10k.log`。不传 `FLOW_ONLY` 时默认套件不会包含它；本轮 flow 探索最高约 3196 分，未达到目标，内置组未跑。
 - 需要 Chrome、网络、已授权辅助功能、解锁的桌面。长时间运行前建议 `caffeinate -d -i -m -u`；本轮曾在测试中遇到系统锁屏导致 `SESSION_LOCKED` / `An unlocked desktop is required`，无效试次不能算完整报告。
-- 独立核对：图片要求当前 URL 是 bing.com 图片搜索、`q` 精确等于任务查询、`view=detailV2`、`mediaurl` 存在且页面有实际加载的大图；2048 要求主机名为 2048game.com 且 `localStorage.gameState.score >= 100`。验证通过只读 CDP，不向被测 Agent 暴露。
+- 独立核对：图片要求当前 URL 是 bing.com 图片搜索、`q` 精确等于任务查询、`view=detailV2`、`mediaurl` 存在且页面有实际加载的大图；2048 要求主机名为 2048game.com 且 `max(score, bestScore)` 达到目标（短局 100，长局 10000）。`gameState` 在 Game Over 时会被站点清除，DOM 兜底只取第一个整数，别把 `分数+增量` 拼成更大的数。验证通过只读 CDP，不向被测 Agent 暴露。
 - 守卫允许目标 Chrome 的只读方法和输入，`cua_flow` 必须用给定进程选择器且非 `drive`；其他应用、文件、外部命令和 DevTools 均被拦截。长程组允许截图/vision；自然应用组仍禁止截图。
 - 当前没有多标签页/多窗口、验证码/登录、下载或图像语义检查，也不是任意网站的代表样本。
 
@@ -86,7 +93,7 @@ macOS 26 和相应命令行开发工具，默认关闭。选择明确窗口后�
 
 ## 复现
 
-在仓库根目录运行。无额外 npm 运行依赖。交接时 `npm test` 有 108 项通过。先跑不消耗在线额度的检查。
+在仓库根目录运行。无额外 npm 运行依赖。交接时 `npm test` 有 110 项通过。先跑不消耗在线额度的检查。
 
 ```sh
 git status --short --branch
@@ -114,15 +121,16 @@ for group in standard workflow natural; do
   node bench/online/report.js < ".local/$group.log" > ".local/$group.json"
 done
 node bench/online/report.js < .local/long.log > .local/long.json
+FLOW_ONLY=game2048long FLOW_GROUP=flow FLOW_TRIALS=1 FLOW_TIMEOUT=1800000 FLOW_TOOLS=1500 FLOW_MODELS=1500 npm run bench:long > .local/long-10k.log
 FLOW_SUITE=release FLOW_TRIALS=4 npm run bench:online > .local/online.log
 node bench/online/report.js < .local/online.log > .local/online.json
 ```
 
-冒烟验证可先设 `FLOW_TRIALS=1`；长程可加 `FLOW_ONLY=images` 或 `FLOW_ONLY=game2048`。应用每轮 3 对，合成窗口 release 每轮 6 对，长程每轮 4 对。应用脚本的 `FLOW_START_PAIR` 从指定轮次重新跑，合并日志只保留一条 ROUTE 和每个任务每组每轮一条 TRIAL；缺失样本不要当作完整报告。
+冒烟验证可先设 `FLOW_TRIALS=1`；长程可加 `FLOW_ONLY=images`、`FLOW_ONLY=game2048` 或 `FLOW_ONLY=game2048long`，也可加 `FLOW_GROUP=flow`。应用每轮 3 对，合成窗口 release 每轮 6 对，长程默认每轮 4 对。应用脚本的 `FLOW_START_PAIR` 从指定轮次重新跑，合并日志只保留一条 ROUTE 和每个任务每组每轮一条 TRIAL；缺失样本不要当作完整报告。
 
 ## 下一步建议，按优先顺序
 
 1. **在最终代码上重跑普通自然语言的完整 2 轮配对。** 目前完整结果只有修复前基线和首版候选；后续修复只做了单轮抽查。重点记录实际 `op`、规划次数、`mode` 是否漏写导致 `preview`、数字编号误用、完成后多余复核，以及误报和独立验收。自然请求的边界是否要更明确地写「mode=background」需要两边同时考虑，不能只在插件提示里加。
 2. **继续修默认选路，而不是扩大结构化提示。** 标签和值明确时优先一次 `apply`/`act`；需要读取或跨屏时只调用一次 `task`。用相似按钮、字段回显、编号变化、错误保存、预览漏写和中断做回归。`observe` 的转向引导和新版工具描述只做了一轮验证，尚未证明稳定；优先减少 observe/act 碎片和关窗复验，保持写后核对与审批。
-3. **扩大长程任务样本并补真实难度。** 增加图片查询和网站、真实下载/打开结果、画布版 2048 的 `vision` 路径、多标签/多窗口，以及内容级图像验收。把 2 轮扩到更多轮，保留失败和超时；给长程宿主加中途锁屏后的显式暂停/重试或中止记录，避免缺样本日志被误报为完整。不要用工具回执替代 DevTools 验证。
+3. **先解决 10000 分长局策略，再扩大样本。** 本轮 5 次 flow 长局探索最高约 3196 分（最长约 10.8 分钟），在 1000–3200 分因 Game Over 重开；说明当前提示下的策略和长上下文稳定性不足，而不是短局验收问题。可尝试更程序化的玩法（内置 `cua_run_code` 臂或让规划器按固定蛇形策略连续执行）、更明确的局面读取、分阶段目标（先稳定破 5000）以及把 Game Over/重开和 `bestScore` 纳入独立追踪。增加图片查询和网站、真实下载/打开结果、画布版 2048 的 `vision` 路径、多标签/多窗口和内容级图像验收。把 2 轮扩到更多轮，保留失败和超时；长程宿主可继续补中途锁屏后的显式暂停/重试记录，不要用工具回执替代 DevTools 验证。
 4. **补语音端到端测试。** 用合成输入先串起面板、DSH、临时应用和独立验收。真人输入由用户主动开启麦克风。分别测首段转写、确认至首动作、停止至最后一次派发，验证同音词更正和任务中断后不会继续提交。当前无回执多轮已打通到 `task`，但面板 UI 自动化、音频文件进入面板和停止时间线仍未实现。
