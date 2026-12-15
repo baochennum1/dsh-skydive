@@ -20,7 +20,7 @@ const parameters = {
       description: 'Preview by default. Background sends app input. Drive requests DSH system input where supported.' },
     plan: string('Only for act. Omit for task. ' + grammar),
     goal: string('task only. Natural language goal, sent with the selected window to the configured DSH model.'),
-    until: string('Verify a visible AX substring. Skip input if already present.'),
+    until: string('Use independent receipt text. Avoid text echoed in a field. Skip input if already present.'),
     timeoutMs: { type: 'integer', description: 'Per observation wait, 1..15000 ms.' },
     rounds: { type: 'integer', description: 'Planner bursts, 1..6. Multiple require until.' },
     reuseMs: { type: 'integer', description: 'Opt in to one recent AX frame for a single find/invoke. Requires matching frame and windowId, max 500 ms.' },
@@ -61,7 +61,7 @@ export function apply(ctx, config = {}) {
   })
   ctx.tools.register({
     name: 'cua_flow', parameters, output: { schema: {}, render },
-    description: 'Operate one window. If any value, label or result depends on reading the screen, start with task and describe the entire goal. Never guess labels or translate them. Only for fully known labels and values use ONE call {"op":"act","app":"…","mode":"background","plan":"fill Name = Sam\\ncheck Alerts\\nfind Apply","until":"visible success text"}. Include the final button. For all dynamic tasks use ONE call {"op":"task","app":"…","mode":"background","goal":"…","until":"visible success text","rounds":4}. Never combine goal and plan. Read the returned tree. Never repeat a completed action.',
+    description: 'Operate one window. If any value, label or result depends on reading the screen, start with task and describe the entire goal. Never guess labels or translate them. Prefer invoke over click. Combine known field edits and the final button. Only for fully known labels and values use ONE call {"op":"act","app":"…","mode":"background","plan":"fill Name = Sam\\ncheck Alerts\\nfind Apply","until":"visible success text"}. Include the final button. For all dynamic tasks use ONE call {"op":"task","app":"…","mode":"background","goal":"…","until":"visible success text","rounds":4}. Never combine goal and plan. Read the returned tree. Never repeat a completed action.',
     async execute(args, exec) {
       const { agent } = exec
       if (!agent || exec.host) throw new Error('A local DSH agent is required')

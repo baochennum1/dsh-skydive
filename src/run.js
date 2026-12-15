@@ -122,6 +122,10 @@ export async function run(args, driver, signal, stats = metrics()) {
   if (args.op === 'observe') return result('observed', args.frame)
   if (args.frame && args.frame !== initial.frame) return result('stale')
   if (args.until && contains(initial.tree, args.until)) return result('matched')
+  // A value just pasted or filled is not evidence that a later save took place.
+  // Intermediate success must be visible outside editable controls.
+  const confirmed = view => args.until && contains(view.tree, args.until) &&
+    view.tree.split('\n').some(row => !/\bAX(?:TextField|TextArea|ComboBox)\b/.test(row) && contains(row, args.until))
   const seen = new Set()
   for (let round = 0; round < (args.rounds ?? 1); round++) {
     const original = surface.view
@@ -153,7 +157,7 @@ export async function run(args, driver, signal, stats = metrics()) {
       const named = !!step.name
       if (live && surface.dirty && (named || step.op === 'find' || ['key', 'type', 'paste'].includes(step.op))) {
         await surface.read()
-        if (args.until && contains(surface.view.tree, args.until)) return result('matched')
+        if (confirmed(surface.view)) return result('matched')
       }
       if (live && acted && step.id) {
         if (steps || !args.until || mode !== 'background' || used.has(step.id)) return resultAfterRefresh('reobserve')
@@ -214,7 +218,7 @@ export async function run(args, driver, signal, stats = metrics()) {
       if (verify || (!steps && args.until)) {
         const next = await surface.read()
         if (verify && !verify(next)) return result('value-mismatch')
-        if (args.until && contains(next.tree, args.until)) return result('matched')
+        if (confirmed(next)) return result('matched')
       }
     }
     if (!live) return result(mode)

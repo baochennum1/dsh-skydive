@@ -124,3 +124,10 @@ test('multiline paste is literal data, requires approval and cannot inject comma
   assert.ok(!d.calls.find(c => c.method === 'invoke'))
   await assert.rejects(execute(d, { plan: 'paste-json ["x"]' }), /Invalid/)
 })
+
+test('an echo in a filled text field does not short-circuit a later save', async () => {
+  const d = form()
+  const r = await execute(d, { plan: 'fill Title = Blue\nfind Save', until: 'Blue' })
+  assert.match(r.tree, /Saved/)
+  assert.equal(d.sent.length, 2)
+})
