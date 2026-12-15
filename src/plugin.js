@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { grammar } from './commands.js'
 import { Snapshot } from './snapshot.js'
 import { createDriver } from './dsh.js'
-import { metrics, report, run, validate } from './run.js'
+import { metrics, report, validate } from './run.js'
 
 export const name = 'dsh-cua-flow'
 export const inject = ['tools', 'agents']
@@ -86,7 +86,7 @@ export function apply(ctx, config = {}) {
         const driver = createDriver(ctx, exec, route, retained)
         driver.snapshot = snapshots.get(agent) ?? new Snapshot()
         snapshots.set(agent, driver.snapshot)
-        entry.promise = run(args, driver, signal, stats)
+        entry.promise = driver.execute(args, signal, stats)
         const result = await entry.promise
         status = result.status ?? 'ok'
         return result

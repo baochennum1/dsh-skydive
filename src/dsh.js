@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { compact, eligible, restore } from './single.js'
+import { report, run } from './run.js'
 import { treeLimits } from './surface.js'
 import { plannerGrammar } from './commands.js'
 import { connect } from './connection.js'
@@ -96,6 +98,38 @@ export function createDriver(ctx, exec, route, retained = new Map()) {
 
   return {
     transport, call,
+    async execute(args, signal, stats) {
+      const start = performance.now()
+      const handle = retained.get(args.app)
+      const steps = !raw && eligible(args, handle)
+      if (!steps) return run(args, this, signal, stats)
+      const target = { appHandle: handle, windowId: args.windowId }
+      const view = this.snapshot.take(target, args, steps)
+      const prior = view && view.tree.length <= 12000 ? { tree: view.tree, meta: compact(view) } : undefined
+      const url = JSON.stringify(new URL('./single.js', import.meta.url).href)
+      const request = literal({ args, retained: handle, prior })
+      const code = '{const mod=await import(' + url + ').catch(()=>null);' +
+        'inspect(JSON.stringify(mod ? await mod.single(' + request + ',req=>tools.cua(req)) : {unavailable:true}))}'
+      const response = await program(code, 'Invoke window control and verify result', signal)
+      if (response.unavailable) return run(args, this, signal, stats)
+      if (response.stats) Object.assign(stats, response.stats)
+      if (response.review) {
+        const { frame } = response
+        if (!frame) throw new Error('Missing review frame')
+        const elapsed = performance.now() - start
+        const result = await run({ ...args, frame }, this, signal, stats)
+        if (stats.firstInputMs !== null) stats.firstInputMs += elapsed
+        stats.totalMs = performance.now() - start
+        return { ...result, metrics: report(stats) }
+      }
+      if (!response.result) throw new Error(response.error || 'No verified action result')
+      const { result, snapshot, started } = response
+      Object.assign(stats, result.metrics, { combined: 1 })
+      if (stats.firstInputMs !== null) stats.firstInputMs += started - (performance.timeOrigin + start)
+      stats.totalMs = performance.now() - start
+      if (snapshot) this.snapshot.put(target, restore(snapshot, result.tree))
+      return { ...result, metrics: report(stats) }
+    },
     approve: (detail, signal) => ask(ctx, agent, detail, signal),
     plan: planner(ctx, agent, route),
     async connect({ op, app, windowId, query, reuseMs, mode, screenOnly }, signal, stats) {

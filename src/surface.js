@@ -6,15 +6,20 @@ const secure = /AXSecureTextField|AXSecureInput|password(?:field| edit)|密码�
 const actionable = /^\s*-?\s*\[([\w.:-]+)\]\s+/
 const costly = /\b(send|submit|purchase|pay|buy|checkout|delete|remove|trash|erase|confirm|post|publish|transfer|allow|grant|install|subscribe|share|discard|sign in|password|token|secret)\b|发送|提交|支付|购买|删除|移除|确认|转账|授权|发布|分享|密码|密钥|安装|允许/iu
 
-export function summarize(state, image) {
-  const rows = state.tree.split('\n')
-  const visible = rows.filter(row => !secure.test(row))
-  const tree = visible.join('\n')
+export function indexRows(visible) {
   const elements = new Map()
   for (const row of visible) {
     const id = actionable.exec(row)?.[1]
     if (id) elements.set(id, elements.has(id) ? null : row)
   }
+  return elements
+}
+
+export function summarize(state, image) {
+  const rows = state.tree.split('\n')
+  const visible = rows.filter(row => !secure.test(row))
+  const tree = visible.join('\n')
+  const elements = indexRows(visible)
   const bounds = state.windows?.find(w => w.windowId === state.windowId)?.bounds
   const material = [state.appHandle, state.windowId, state.focusedWindowId, bounds, state.truncated,
     state.hasUnreadableElements, tree, image?.attachment?.attachmentId ?? image?.attachmentId]

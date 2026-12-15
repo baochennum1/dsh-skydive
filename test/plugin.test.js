@@ -6,6 +6,7 @@ import { fixture, output, finish } from './fixture.js'
 
 function harness({ raw = false, planner } = {}) {
   const d = fixture(), listeners = {}, entries = new Map(), questions = [], requests = []
+  const programs = []
   const name = raw ? 'cua' : 'cua_run_code'
   entries.set(name, { name })
   const services = {
@@ -37,7 +38,9 @@ function harness({ raw = false, planner } = {}) {
           if (value.type === 'image') content.push(value)
         } else {
           const inspect = x => typeof x === 'string' ? logs.push(x + '\n') : content.push(x)
-          await vm.runInNewContext('(async()=>{' + args.code + '})()', { tools: { cua }, inspect })
+          programs.push(args.code)
+          await vm.runInNewContext('(async()=>{' + args.code + '})()', { tools: { cua }, inspect },
+            { importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER })
           value = { logs }
         }
         return { results: [{ result: { value, content, isError: false } }], additionalContexts: [] }
@@ -49,7 +52,7 @@ function harness({ raw = false, planner } = {}) {
   const exec = { agent, signal: new AbortController().signal, toolStep: step }
   apply(ctx)
   const tool = entries.get('cua_flow')
-  return { d, tool, entries, questions, requests, services, shutdown, listeners, agent,
+  return { d, programs, tool, entries, questions, requests, services, shutdown, listeners, agent,
     call: (args, overrides) => tool.execute(args, { ...exec, ...overrides }) }
 }
 
@@ -134,4 +137,60 @@ test('a verified goal cancels the planner and rejects trailing input', async () 
   assert.equal(r.status, 'matched')
   assert.equal(ended, true)
   assert.equal(h.requests[0].signal.aborted, true)
+})
+
+test('retained window invocation uses a single program, checks locks and renews the snapshot', async () => {
+  const h = harness()
+  const args = { app: 'Fixture', windowId: 'main', op: 'act', plan: 'find Increment', mode: 'background' }
+  await h.call({ op: 'observe', app: 'Fixture' })
+  const r = await h.call({ ...args, until: 'Count 1' })
+  assert.equal(r.status, 'matched')
+  assert.equal(r.metrics.reads, 2)
+  assert.equal(h.programs.length, 2)
+  const second = await h.call({ ...args, frame: r.frame, reuseMs: 500, until: 'Count 2' })
+  assert.equal(second.metrics.reused, 1)
+  assert.equal(h.programs.length, 3)
+  h.d.caps.sessionLocked = true
+  await assert.rejects(h.call({ ...args, frame: second.frame, reuseMs: 500 }), /unlocked/)
+  assert.equal(h.d.calls.filter(c => c.method === 'invoke').length, 2)
+})
+
+test('single program returns to the host before any risky input, never repeats on readback failure', async () => {
+  const h = harness()
+  const args = { app: 'Fixture', windowId: 'main', op: 'act', plan: 'invoke 2', mode: 'background' }
+  await h.call({ op: 'observe', app: 'Fixture' })
+  await h.call(args)
+  assert.equal(h.questions.length, 1)
+  assert.equal(h.d.calls.filter(c => c.method === 'invoke').length, 1)
+  const call = h.d.call
+  let sent = false
+  h.d.call = async (...a) => {
+    if (sent && a[0] === 'getState') throw new Error('Read failed')
+    if (a[0] === 'invoke') sent = true
+    return call(...a)
+  }
+  await assert.rejects(h.call({ ...args, plan: 'invoke 1' }), /Read failed.*1 acknowledged/)
+  assert.equal(h.d.calls.filter(c => c.method === 'invoke').length, 2)
+})
+
+test('single-use handoff expires inside a slow bridge and changed control cannot be approved', async () => {
+  const h = harness()
+  const args = { app: 'Fixture', windowId: 'main', op: 'act', mode: 'background' }
+  const { frame } = await h.call({ op: 'observe', app: 'Fixture' })
+  const call = h.d.call
+  h.d.call = async (...a) => {
+    if (a[0] === 'getCapabilities') await new Promise(resolve => setTimeout(resolve, 12))
+    return call(...a)
+  }
+  const r = await h.call({ ...args, frame, reuseMs: 5, plan: 'invoke 1' })
+  assert.equal(r.metrics.reused, 0)
+  assert.equal(r.metrics.combined, 1)
+  h.d.call = async (...a) => {
+    const response = await call(...a)
+    if (a[0] === 'getState') h.d.tree = h.d.tree.replace('Send', 'Publish')
+    return response
+  }
+  assert.equal((await h.call({ ...args, plan: 'invoke 2' })).status, 'stale')
+  assert.equal(h.questions.length, 0)
+  assert.equal(h.d.calls.filter(c => c.method === 'invoke').length, 1)
 })

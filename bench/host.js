@@ -144,6 +144,7 @@ export function apply(ctx) {
               ...(streaming ? { op: 'task', goal } : { op: 'act', plan: 'find Increment', ...(linked && { reuseMs: 500 }) }) })
             assert.equal(r.status, 'matched')
             assert.equal(r.metrics.reused, Number(linked))
+            if (kind === 'flowFresh' || kind === 'flowLinked') assert.equal(r.metrics.combined, 1)
             tree = r.tree
           }
           const total = now() - started
