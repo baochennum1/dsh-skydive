@@ -4,6 +4,7 @@ import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } fro
 import { dirname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { trial, suites, prompt } from './cases.js'
+import { measure } from './measure.js'
 import { score } from './report.js'
 
 export const name = 'online-bench'
@@ -11,7 +12,6 @@ export const inject = ['agents', 'tools', 'llm', 'agentDefaultModel']
 const now = () => performance.now()
 const inputs = new Set(['invoke', 'click', 'setValue', 'selectText', 'typeText'])
 const allowed = new Set([...inputs, 'getCapabilities', 'getApp', 'listWindows', 'getState', 'listActions'])
-const debug = process.env.FLOW_DEBUG === '1'
 
 export function apply(ctx) {
   const work = dirname(realpathSync(process.env.DSH_HOME))
@@ -23,7 +23,7 @@ export function apply(ctx) {
   const route = ctx.agentDefaultModel.currentSelection()
   assert.equal(route.provider, 'deepseek-official')
   const suite = process.env.FLOW_SUITE ?? 'stream'
-  assert.ok(Object.hasOwn(suites, suite))
+  assert.ok(Object.hasOwn(suites, suite) && suite !== 'apps')
   const repetitions = Number(process.env.FLOW_TRIALS ?? 3)
   assert.ok(Number.isInteger(repetitions) && repetitions >= 1 && repetitions <= 5)
   let current
@@ -61,47 +61,7 @@ export function apply(ctx) {
     return 'Use only the assigned computer-use tool'
   })
 
-  ctx.on('cua/operation-submit', e => {
-    if (!current || e.sessionId !== current.agent.id) return
-    const { row, start } = current
-    if (inputs.has(e.method)) {
-      row.firstMs ??= Math.round(now() - start)
-      row.inputs.push(e.method)
-    } else if (e.method === 'getState') row.reads++
-  })
-  ctx.on('llm/stream', (options, next) => {
-    if (current && current.agent.session.id === options.sessionId) {
-      const { row, agent } = current
-      row.models++
-      if (options.system?.startsWith('Operate only')) row.plans++
-      if (row.models > 14) agent.cancel({ kind: 'hook', reason: 'model limit' })
-    }
-    return next()
-  })
-  ctx.on('session/event', (session, e) => {
-    if (!current || session !== current.agent.session) return
-    const { row, agent } = current
-    if (e.type === 'tool/call') {
-      row.tools.push(e.data.name)
-      if (row.tools.length > 8) agent.cancel({ kind: 'hook', reason: 'tool limit' })
-      if (debug) console.log('tool', e.data.name, e.data.arguments.slice(0, 650))
-    }
-    if (e.type === 'tool/result') {
-      const m = e.data.message
-      const text = m.content.filter(c => c.type === 'text').map(c => c.text).join(' ')
-      if (!m.isError && row.inputs.length && text.includes(current.receipt)) row.verified = true
-      if (m.isError) row.errors.push(e.data.error?.code ?? 'TOOL_ERROR')
-      if (debug) console.log('result', text.slice(0, 950))
-    }
-    if (e.type === 'assistant/message') {
-      const text = e.data.message.content.filter(c => c.type === 'text').map(c => c.text).join(' ')
-      if (text) row.claimed = /^DONE[.。!]?$/i.test(text.trim())
-    }
-    if (e.type === 'turn/end') {
-      row.end = e.data.reason.kind
-      if (e.data.reason.error) row.errors.push(e.data.reason.error.code)
-    }
-  })
+  measure(ctx, () => current, inputs)
 
   async function run(group, spec, pair) {
     const nonce = randomUUID()

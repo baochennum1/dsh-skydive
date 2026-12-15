@@ -1,0 +1,49 @@
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+export function dataFor(task, i) {
+  const account = ['Kite', 'Birch', 'Brook', 'Reef'][i]
+  const owner = ['Mira', 'Alex', 'Henry', 'Sam'][i]
+  const original = ['Quarterly report', 'Account: ' + account, 'Status: Pending', 'Owner: Unassigned', 'Budget: ' + (2300 + 125 * i)]
+  const expected = [...original.slice(0, 2), 'Status: Reviewed', 'Owner: ' + owner, 'Budget: ' + (2450 + 125 * i)]
+  const title = 'Roadmap ' + (41 + i)
+  const url = 'https://example.invalid/archive-' + (50 + i)
+  const prompts = {
+    writer: [`先读取 Quarterly.odt 中的五行报告。保持前两行及顺序不变，Status 改成 Reviewed，Owner 改成 ${owner}，Budget 在原数基础上增加 150。保留原格式与五行，逐行使用英文冒号和一个空格。用全选、整段粘贴、保存原文件，再读取正文核对。禁止另存为。`, 'Reviewed'],
+    bookmarks: [`在书签管理器找到 Project notes，从该书签的更多操作中选择修改，把名称和网址同时改为「${title}」和「${url}」，保存一次并核对新名称。不得打开网址、添加或删除书签。`, title],
+    settings: ['从 Chrome 设置进入外观，打开显示“主页”按钮和显示书签栏，关闭在书签栏中显示标签页分组。保留退出前警告，不动其他选项。读回三项的实际开关值。', '显示书签栏'],
+  }
+  const [goal, receipt] = prompts[task]
+  return { task, original, expected, title, url, goal, receipt }
+}
+
+export function request(spec, app, group) {
+  const operation = group === 'builtin'
+    ? '只用 cua_run_code，可以把多步合在一次调用。var a=await cua.getApp("'+app.selector+'"),w=await a.getWindow((await a.getWindows()).find(x=>x.isOnScreen&&x.title).windowId);inspect(await w.getAccessibilityTree())。复用 a 和 w，每次观察后使用最新编号字符串，await w.invoke(id) 或 await w.setValue(id,值)。可过滤无关节点。'
+    : '只用 cua_flow，app="'+app.selector+'"，mode=background。已明确控件标签时直接用一次 act 的 plan 换行组合所有已知动作（包括最后的按钮），省去预读。需要读数时先 observe。find 唯一文字触发按钮，fill 字段名 = 值，check 标签打开，uncheck 标签关闭。也可以用 task 加 goal、until、rounds=5 进行动态操作。'
+  const input = spec.task === 'writer'
+    ? (group === 'builtin' ? '用 await a.pressKey("a",["command"])、await a.paste(含换行的字符串)、await a.pressKey("s",["command"])。' :
+      '用一个 act 含三行指令，key cmd+a，paste-json "用反斜杠n分隔五行的JSON字符串"，key cmd+s。保存前不设 until。可传 query=AXTextArea 精简返回。')
+    : '优先用控件树默认动作和设置字段值，不用键盘。菜单和页面变更后重新定位控件。合并可确定的步骤，控件优先使用 invoke，最终读回核对。'
+  return `只操作临时 ${app.name} 进程 ${app.selector} 的可见窗口。${spec.goal}${operation}${input}均需后台操作，每次都用 await。禁止系统输入、截图、其他应用、文件 API、网络和外部命令。验证完成只回答 DONE，遇阻回答 BLOCKED。`
+}
+
+export function checkDocument(xml, expected) {
+  const lines = [...xml.matchAll(/<text:p\b[^>]*>(.*?)<\/text:p>/gs)].map(m => m[1].replace(/<[^>]*>/g, ''))
+  return lines.length === expected.length && lines.every((line, i) => line === expected[i])
+}
+
+export function verify(spec, app, tree) {
+  if (spec.task === 'writer') {
+    const xml = execFileSync('/usr/bin/unzip', ['-p', join(app.folder, 'Quarterly.odt'), 'content.xml'], { encoding: 'utf8' })
+    return checkDocument(xml, spec.expected)
+  }
+  if (spec.task === 'bookmarks') {
+    const { roots } = JSON.parse(readFileSync(join(app.profile, 'Default', 'Bookmarks'), 'utf8'))
+    const all = Object.values(roots).flatMap(r => r.children)
+    return all.length === 1 && all[0].name === spec.title && all[0].url === spec.url
+  }
+  return [['显示“主页”按钮', 1], ['显示书签栏', 1], ['在书签栏中显示标签页分组', 0], ['在使用 ⌘Q 退出前，先显示警告', 1]]
+    .every(([name, value]) => tree.split('\n').some(r => r.includes('AXCheckBox') && r.includes('"'+name+'" = "' + value + '"')))
+}

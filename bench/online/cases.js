@@ -1,4 +1,5 @@
 export const suites = {
+  apps: ['writer', 'settings', 'bookmarks'],
   stream: ['form', 'prefs', 'lookup', 'route'],
   mixed: ['form', 'prefs', 'keep', 'review'],
   release: ['form', 'prefs', 'lookup', 'route', 'keep', 'review'],

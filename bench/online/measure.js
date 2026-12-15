@@ -1,0 +1,49 @@
+const now = () => performance.now()
+const debug = process.env.FLOW_DEBUG === '1'
+
+export function measure(ctx, getCurrent, inputs, limits = { models: 14, tools: 8 }) {
+  ctx.on('cua/operation-submit', e => {
+    const current = getCurrent()
+    if (!current || e.sessionId !== current.agent.id) return
+    const { row, start } = current
+    if (inputs.has(e.method)) {
+      row.firstMs ??= Math.round(now() - start)
+      row.inputs.push(e.method)
+    } else if (e.method === 'getState') row.reads++
+  })
+  ctx.on('llm/stream', (options, next) => {
+    const current = getCurrent()
+    if (current && current.agent.session.id === options.sessionId) {
+      const { row, agent } = current
+      row.models++
+      if (options.system?.startsWith('Operate only')) row.plans++
+      if (row.models > limits.models) agent.cancel({ kind: 'hook', reason: 'model limit' })
+    }
+    return next()
+  })
+  ctx.on('session/event', (session, e) => {
+    const current = getCurrent()
+    if (!current || session !== current.agent.session) return
+    const { row, agent } = current
+    if (e.type === 'tool/call') {
+      row.tools.push(e.data.name)
+      if (row.tools.length > limits.tools) agent.cancel({ kind: 'hook', reason: 'tool limit' })
+      if (debug) console.log('tool', e.data.name, e.data.arguments.slice(0, 650))
+    }
+    if (e.type === 'tool/result') {
+      const m = e.data.message
+      const text = m.content.filter(c => c.type === 'text').map(c => c.text).join(' ')
+      if (!m.isError && row.inputs.length && text.includes(current.receipt)) row.verified = true
+      if (m.isError) row.errors.push(e.data.error?.code ?? 'TOOL_ERROR')
+      if (debug) console.log('result', text.slice(0, 950))
+    }
+    if (e.type === 'assistant/message') {
+      const text = e.data.message.content.filter(c => c.type === 'text').map(c => c.text).join(' ')
+      if (text) row.claimed = /^DONE[.。!]?$/i.test(text.trim())
+    }
+    if (e.type === 'turn/end') {
+      row.end = e.data.reason.kind
+      if (e.data.reason.error) row.errors.push(e.data.reason.error.code)
+    }
+  })
+}
