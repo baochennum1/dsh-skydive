@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import test from 'node:test'
+import { name } from '../src/plugin.js'
+import { report, score } from '../bench/online/report.js'
+
+const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
+
+test('package identity, DSH patch and install instructions agree', () => {
+  const manifest = JSON.parse(read('package.json'))
+  assert.equal(manifest.name, name)
+  assert.ok(read(manifest.dsh.bundle.patch).includes('name: ' + name))
+  assert.ok(read('README.md').includes(name + '@' + manifest.version))
+  assert.ok(!manifest.files.includes('bench'))
+  assert.equal(manifest.publishConfig.registry, 'https://registry.npmjs.org/')
+})
+
+test('published benchmark reports recompute from every recorded trial', () => {
+  const files = readdirSync(new URL('../bench/online/', import.meta.url)).filter(file => file.endsWith('.json'))
+  assert.ok(files.length)
+  for (const file of files) {
+    const data = JSON.parse(read('bench/online/' + file))
+    for (const row of data.rows) {
+      assert.equal(row.success, score(row, row).success)
+      assert.equal(row.firstMs === null, row.inputs.length === 0)
+      assert.ok(row.firstMs <= row.totalMs)
+    }
+    const log = ['ROUTE ' + JSON.stringify(data.route), ...data.rows.map(row => 'TRIAL ' + JSON.stringify(row))]
+    assert.deepEqual(report(log.join('\n')), data)
+  }
+})

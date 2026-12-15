@@ -96,3 +96,11 @@ test('find prefers a single exact title among overlapping controls, never a tie 
     await assert.rejects(execute(d, { plan: 'find Open' }), /unambiguous/)
   }
 })
+
+test('confused label plus ID syntax cannot silently write the label and submit', async () => {
+  const d = form()
+  await assert.rejects(execute(d, { plan: 'set [1] Title = Blue\nfind Save' }), /Field label repeated/)
+  assert.equal(d.sent.length, 0)
+  await execute(d, { plan: 'fill Title = Title = Blue\nfind Save' })
+  assert.equal(d.sent[0].value, 'Title = Blue')
+})

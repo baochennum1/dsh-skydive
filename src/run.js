@@ -95,9 +95,8 @@ export async function run(args, driver, signal, stats = metrics()) {
   let lastButton
   const buttonKey = (frame, name) => createHash('sha256').update(frame).update(name).digest('hex')
   const result = (status, prior) => {
-    if (driver.guard && stats.dispatched && !surface.dirty) {
-      driver.guard.key = lastButton && lastButton.frame !== surface.view.frame
-        ? buttonKey(surface.view.frame, lastButton.name) : null
+    if (driver.guard && stats.dispatched && !surface.dirty && status !== 'repeat-blocked') {
+      driver.guard.key = lastButton ? buttonKey(surface.view.frame, lastButton) : null
     }
     if (!surface.dirty && status !== 'stale') driver.snapshot?.put(target, surface.view)
     return finish({ status, windowId, ...publicFrame(surface.view, args.query, prior) })
@@ -179,14 +178,17 @@ export async function run(args, driver, signal, stats = metrics()) {
       if (live && acted && ['click', 'hold', 'drag', 'activate'].includes(step.op)) return resultAfterRefresh('reobserve')
       if (live && now() - surface.view.at > 2500) await surface.verifyUnchanged()
       let action = resolve(step, surface.view, target, mode)
+      const item = describe(surface.view.elements.get(action.op.params.elementId))
+      if (step.op === 'set' && item && !named && !args.frame && step.text.startsWith(item.name + ' = ')) {
+        throw new Error('Field label repeated in the value. Use fill LABEL = VALUE, or set ID VALUE without the label. For a literal assignment supply a verified frame.')
+      }
       if (!live) {
         trace.push({ op: step.op, preview: step, approval: action.approval, label: action.label,
           ...(mode === 'guide' && { marker: action.marker }) })
         continue
       }
-      const item = describe(surface.view.elements.get(action.op.params.elementId))
       const button = item?.role === 'Button' && ['click', 'invoke'].includes(action.op.method)
-      if (button && !args.frame && !stats.dispatched && driver.guard?.key === buttonKey(surface.view.frame, item.name)) {
+      if (button && !args.frame && driver.guard?.key === buttonKey(surface.view.frame, item.name)) {
         return result('repeat-blocked')
       }
       if (action.approval) {
@@ -203,7 +205,7 @@ export async function run(args, driver, signal, stats = metrics()) {
       const response = await call(method, params)
       stats.inputMs += now() - sent
       if (response?.dispatched !== true) throw new Error('Input was not dispatched')
-      lastButton = button ? { name: item.name, frame: surface.view.frame } : undefined
+      lastButton = button ? item.name : undefined
       stats.dispatched++
       surface.dirty = true
       acted = true
