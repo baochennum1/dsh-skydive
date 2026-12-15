@@ -224,3 +224,21 @@ test('voice is opt-in per instance and a model cannot prefill text or choose sys
     assert.equal(instance.d.calls.length, 0)
   }
 })
+
+test('a stop after the first dispatched input cancels the queued second input', async () => {
+  const h = harness()
+  const first = Promise.withResolvers()
+  const call = h.d.call
+  h.d.call = async (method, params, signal) => {
+    const result = await call(method, params, signal)
+    if (method === 'invoke') first.resolve()
+    return result
+  }
+  const pending = h.call({ op: 'act', app: 'Fixture', mode: 'background', plan: 'invoke 1\nwait 500\ninvoke 2' })
+  const rejected = assert.rejects(pending, /stopped|abort/i)
+  await first.promise
+  assert.equal(h.d.calls.filter(c => c.method === 'invoke').length, 1)
+  assert.equal((await h.call({ op: 'stop' })).stopping, true)
+  await rejected
+  assert.deepEqual(h.d.calls.filter(c => c.method === 'invoke').map(c => c.params.elementId), ['1'])
+})

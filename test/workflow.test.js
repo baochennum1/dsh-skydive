@@ -36,3 +36,48 @@ test('the popup, a dynamic menu and its dialog use only current observations', a
   assert.equal(result.metrics.dispatched, 4)
   assert.deepEqual(d.calls.filter(c => c.params.snapshotId).map(c => c.params.snapshotId), ['1', '2', '3', '4'])
 })
+
+test('apply submit prefers the exact button title over a lookalike', async () => {
+  for (const [exact, lookalike] of [['Save', 'Save and publish'], ['Record', 'Record copy']]) {
+    const d = fixture()
+    const names = [lookalike, exact]
+    d.tree = names.map((name, i) => `- [${i + 1}] AXButton "${name}"`).join('\n')
+    const call = d.call
+    const invoked = []
+    const receipt = exact === 'Save' ? 'Saved' : 'Recorded'
+    d.call = async (method, params, signal) => {
+      if (method === 'invoke') {
+        invoked.push(params.elementId)
+        d.tree += '\n' + receipt
+      }
+      return call(method, params, signal)
+    }
+    const result = await run(compile({ ...request, timeoutMs: 1, submit: exact, until: receipt }),
+      d, new AbortController().signal)
+    assert.equal(result.status, 'matched')
+    assert.deepEqual(invoked, ['2'])
+  }
+})
+
+test('an apply submission with an echoed field value requires an independent receipt', async () => {
+  const d = fixture()
+  d.tree = '- [1] AXTextField valueWritable=true "Name" = "Old"\n- [2] AXButton "Save"'
+  const call = d.call
+  const sent = []
+  d.call = async (method, params, signal) => {
+    if (method === 'setValue') {
+      sent.push(params.elementId)
+      d.tree = d.tree.replace('"Old"', JSON.stringify(params.value))
+    }
+    if (method === 'invoke') {
+      sent.push(params.elementId)
+      d.tree += '\nCheck the fields and try again'
+    }
+    return call(method, params, signal)
+  }
+  const result = await run(compile({ ...request, timeoutMs: 1, fields: [['Name', 'Gold']],
+    submit: 'Save', until: 'Gold' }), d, new AbortController().signal)
+  assert.equal(result.status, 'unverified')
+  assert.equal(result.metrics.dispatched, 2)
+  assert.deepEqual(sent, ['1', '2'])
+})

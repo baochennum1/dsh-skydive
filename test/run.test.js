@@ -148,3 +148,45 @@ test('canvas mode uses only authorized screenshots, rejects typing and text cond
   await assert.rejects(execute(d, { plan: 'click 1 1', screenOnly: true, until: 'visible' }), /AX/)
   assert.equal(inputs(d).length, 0)
 })
+
+test('cancellation after a dispatched edit never sends the queued submit or deferred planner input', async () => {
+  const a = fixture()
+  a.tree = '- [1] AXTextField valueWritable=true "Title" = "Old"\n- [2] AXButton "Save"'
+  const ctlA = new AbortController()
+  const callA = a.call
+  a.call = async (method, params, signal) => {
+    const result = await callA(method, params, signal)
+    if (method === 'setValue') {
+      a.tree = a.tree.replace('"Old"', JSON.stringify(params.value))
+      ctlA.abort()
+    }
+    return result
+  }
+  await assert.rejects(execute(a, { plan: 'fill Title = New\nfind Save', until: 'Saved' }, ctlA.signal),
+    { name: 'AbortError' })
+  assert.deepEqual(inputs(a).map(c => c.method + ':' + c.params.elementId), ['setValue:1'])
+
+  const b = fixture()
+  const ctlB = new AbortController()
+  const callB = b.call
+  b.call = async (method, params, signal) => {
+    const result = await callB(method, params, signal)
+    if (method === 'invoke') ctlB.abort()
+    return result
+  }
+  b.plan = async function* () { yield output('invoke 1\ninvoke 2\n'); yield finish }
+  await assert.rejects(execute(b, { op: 'task', goal: 'increment twice', until: 'Count 2' }, ctlB.signal),
+    { name: 'AbortError' })
+  assert.deepEqual(inputs(b).map(c => c.method + ':' + c.params.elementId), ['invoke:1'])
+
+  const c = fixture()
+  const ctlC = new AbortController()
+  const callC = c.call
+  c.call = async (method, params, signal) => {
+    const result = await callC(method, params, signal)
+    if (method === 'invoke') setTimeout(() => ctlC.abort(), 5)
+    return result
+  }
+  await assert.rejects(execute(c, { plan: 'invoke 1\nwait 500\ninvoke 2' }, ctlC.signal), { name: 'AbortError' })
+  assert.deepEqual(inputs(c).map(c => c.method + ':' + c.params.elementId), ['invoke:1'])
+})

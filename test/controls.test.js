@@ -7,7 +7,7 @@ const task = { op: 'task', goal: 'Edit the draft', rounds: 3 }
 const execute = (d, args) => run({ op: 'act', app: 'Mock', mode: 'background', timeoutMs: 1,
   until: 'Saved', ...args }, d, new AbortController().signal)
 
-function form() {
+function form({ saved = true } = {}) {
   const d = fixture()
   d.tree = '- [1] AXTextField valueWritable=true "Title" = "Old"\n- [2] AXCheckBox "Notes" = "0"\n- [3] AXButton "Save"'
   const call = d.call
@@ -18,7 +18,7 @@ function form() {
       if (params.elementId === '1') d.tree = d.tree.replace('"Old"', JSON.stringify(params.value))
         .replace('[2]', '[7]').replace('[3]', '[8]')
       if (params.elementId === '7') d.tree = d.tree.replace('"0"', '"1"')
-      if (params.elementId === '8') d.tree += '\nSaved'
+      if (params.elementId === '8') d.tree += saved ? '\nSaved' : '\nCheck the fields and try again'
     }
     return call(method, params, signal)
   }
@@ -200,4 +200,196 @@ test('preflight rejects lookalike save buttons before editing, and echoes are no
   assert.equal(d.sent.length, 0)
   const r = await execute(form(), { plan: 'fill Title = Gold\nfind Save', until: 'Gold' })
   assert.equal(r.status, 'unverified')
+})
+
+test('exact labels win among lookalike buttons and fields; duplicate exact saves stay ambiguous', async () => {
+  for (const [exact, lookalike] of [['Save', 'Save and publish'], ['Record', 'Record copy']]) {
+    for (const reverse of [false, true]) {
+      const d = fixture()
+      const names = [exact, lookalike]
+      if (reverse) names.reverse()
+      d.tree = names.map((name, i) => `- [${i + 1}] AXButton "${name}"`).join('\n')
+      await execute(d, { plan: 'find ' + exact, until: undefined })
+      const invoked = d.calls.filter(c => c.method === 'invoke')
+      assert.equal(invoked.length, 1)
+      assert.equal(invoked[0].params.elementId, String(names.indexOf(exact) + 1))
+    }
+  }
+  const fields = fixture()
+  fields.tree = '- [1] AXTextField valueWritable=true "Title" = "Old"\n' +
+    '- [2] AXTextField valueWritable=true "Title suffix" = ""\n- [3] AXCheckBox "Notes" = "0"\n- [4] AXCheckBox "Notes copy" = "0"'
+  await execute(fields, { plan: 'fill Title = Gold', until: undefined })
+  assert.equal(fields.calls.find(c => c.method === 'setValue').params.elementId, '1')
+  await execute(fields, { plan: 'check Notes', until: undefined })
+  assert.equal(fields.calls.find(c => c.method === 'invoke').params.elementId, '3')
+  for (const plan of ['fill Title = x', 'uncheck Notes']) {
+    const only = fixture()
+    only.tree = '- [1] AXTextField valueWritable=true "Title suffix" = ""\n- [2] AXCheckBox "Notes copy" = "0"'
+    await assert.rejects(execute(only, { plan, until: undefined }), /one named/)
+    assert.ok(!only.calls.some(c => ['setValue', 'invoke'].includes(c.method)))
+  }
+  const chinese = fixture()
+  chinese.tree = '- [1] AXTextField valueWritable=true "名称" = "旧"\n- [2] AXButton "保存并发布"\n- [3] AXButton "保存"'
+  const call = chinese.call
+  chinese.sent = []
+  chinese.call = async (method, params, signal) => {
+    if (method === 'setValue' || method === 'invoke') {
+      chinese.sent.push(params.elementId)
+      if (params.elementId === '1') chinese.tree = chinese.tree.replace('"旧"', JSON.stringify(params.value))
+      if (params.elementId === '3') chinese.tree += '\nSaved'
+      if (params.elementId === '2') chinese.tree += '\nPublished'
+    }
+    return call(method, params, signal)
+  }
+  const local = await execute(chinese, { ...task, goal: '把名称改为松树，然后保存' })
+  assert.equal(local.status, 'matched')
+  assert.deepEqual(chinese.sent, ['1', '3'])
+  const duplicate = fixture()
+  duplicate.tree = '- [1] AXTextField valueWritable=true "名称" = "旧"\n- [2] AXButton "保存"\n- [3] AXButton "保存"'
+  await assert.rejects(execute(duplicate, { ...task, goal: '把名称改为松树，然后保存' }), /exact save/)
+  assert.ok(!duplicate.calls.some(c => ['setValue', 'invoke'].includes(c.method)))
+})
+
+test('recycled or moved planner IDs rebind only to the same control and refuse changed state', async () => {
+  for (const variant of ['moved', 'removed', 'changed']) {
+    const d = fixture()
+    d.tree = '- [1] AXTextField valueWritable=true "Title" = "Old"\n- [2] AXCheckBox "Notes" = "0"\n- [3] AXButton "Delete"'
+    const call = d.call
+    d.sent = []
+    d.call = async (method, params, signal) => {
+      if (method === 'setValue') {
+        d.sent.push({ method, elementId: params.elementId, snapshotId: params.snapshotId })
+        d.tree = '- [1] AXTextField valueWritable=true "Title" = "New"\n' +
+          (variant === 'moved' ? '- [2] AXButton "Delete"\n- [7] AXCheckBox "Notes" = "0"'
+            : variant === 'removed' ? '- [2] AXButton "Delete"'
+              : '- [2] AXCheckBox "Notes" = "1"')
+      }
+      if (method === 'invoke') {
+        d.sent.push({ method, elementId: params.elementId, snapshotId: params.snapshotId })
+        d.tree = d.tree.replace('"Notes" = "0"', '"Notes" = "1"') + '\nDone'
+      }
+      return call(method, params, signal)
+    }
+    d.plan = async function* () { yield output('set 1 New\nclick 2\ndone\n'); yield finish }
+    const r = await execute(d, { ...task, goal: 'Edit the draft', rounds: 1, until: 'Done' })
+    if (variant === 'moved') {
+      assert.equal(r.status, 'matched')
+      assert.deepEqual(d.sent, [
+        { method: 'setValue', elementId: '1', snapshotId: '1' },
+        { method: 'invoke', elementId: '7', snapshotId: '2' },
+      ])
+    } else {
+      assert.equal(r.status, 'unverified')
+      assert.deepEqual(d.sent, [{ method: 'setValue', elementId: '1', snapshotId: '1' }])
+    }
+  }
+})
+
+test('a later numeric set rebinds to the moved writable field and verifies before saving', async () => {
+  const d = fixture()
+  d.tree = '- [1] AXCheckBox "Notes" = "0"\n- [2] AXTextField valueWritable=true "Title" = "Old"\n- [5] AXButton "Save"'
+  const call = d.call
+  d.sent = []
+  d.call = async (method, params, signal) => {
+    if (method === 'invoke') {
+      d.sent.push(params.elementId)
+      if (params.elementId === '1') d.tree = '- [4] AXCheckBox "Notes" = "1"\n- [7] AXTextField valueWritable=true "Title" = "Old"\n- [8] AXButton "Save"'
+      if (params.elementId === '8') d.tree += '\nSaved'
+    }
+    if (method === 'setValue') {
+      d.sent.push(params.elementId)
+      d.tree = d.tree.replace('"Old"', JSON.stringify(params.value))
+    }
+    return call(method, params, signal)
+  }
+  d.plan = async function* () { yield output('click 1\nset 2 Gold\ninvoke 5\ndone\n'); yield finish }
+  const r = await execute(d, { ...task, goal: 'Edit the draft', rounds: 1 })
+  assert.equal(r.status, 'matched')
+  assert.deepEqual(d.sent, ['1', '7', '8'])
+})
+
+test('failed or unacknowledged saves are not reported matched and are never retried', async () => {
+  const failed = form({ saved: false })
+  const r = await execute(failed, { plan: 'fill Title = Gold\nfind Save' })
+  assert.equal(r.status, 'unverified')
+  assert.deepEqual(failed.sent.map(s => s.elementId), ['1', '8'])
+  assert.equal(failed.calls.filter(c => c.method === 'invoke').length, 1)
+  assert.match(r.tree, /Check the fields and try again/)
+
+  const unacked = form()
+  const call = unacked.call
+  unacked.attempts = 0
+  unacked.call = async (method, params, signal) => {
+    if (method === 'invoke') {
+      unacked.attempts++
+      return { dispatched: false }
+    }
+    return call(method, params, signal)
+  }
+  await assert.rejects(execute(unacked, { plan: 'fill Title = Gold\nfind Save' }), /not dispatched/)
+  assert.equal(unacked.attempts, 1)
+  assert.deepEqual(unacked.sent.map(s => s.elementId), ['1'])
+})
+
+test('local-form submissions reject an echoed value as receipt and stop queued steps after success', async () => {
+  const echoed = form({ saved: false })
+  echoed.tree = echoed.tree.replace('Title', '名称').replace('Save', '保存')
+  const failed = await execute(echoed, { ...task, goal: '把名称改为松树，然后保存', until: '松树' })
+  assert.equal(failed.status, 'unverified')
+  assert.deepEqual(echoed.sent.map(s => s.elementId), ['1', '8'])
+
+  const trailing = form()
+  const sent = await execute(trailing, { plan: 'fill Title = Gold\nfind Save\nfind Notes', until: 'Saved' })
+  assert.equal(sent.status, 'matched')
+  assert.deepEqual(trailing.sent.map(s => s.elementId), ['1', '8'])
+})
+
+test('field echoes are not receipts when a submission plan ends in done, wait or refresh', async () => {
+  for (const tail of ['', '\ndone', '\nwait 1', '\nrefresh']) {
+    const d = form({ saved: false })
+    const r = await execute(d, { plan: 'fill Title = Gold\nfind Save' + tail, until: 'Gold' })
+    assert.equal(r.status, 'unverified', JSON.stringify(tail))
+    assert.deepEqual(d.sent.map(s => s.elementId), ['1', '8'], JSON.stringify(tail))
+    assert.match(r.tree, /Check the fields and try again/)
+  }
+})
+
+test('a failed save after replace-lines is not matched by the replaced textarea text', async () => {
+  const paragraphs = (lines, selected) => lines.map((s, i) =>
+    '- [' + i + '] AXTextArea ' + (selected ? 'selected ' : '') + 'valueWritable=true = "' + s +
+    '" selection=' + (selected ? '[0,' + s.length + '] selectedText="' + s + '"' : 'unavailable')).join('\n')
+  const d = fixture()
+  d.tree = paragraphs(['Old', 'Other'], true)
+  const call = d.call
+  const sent = []
+  d.call = async (method, params, signal) => {
+    if (method === 'paste') { sent.push('paste'); d.tree = paragraphs(params.text.split('\n'), false) }
+    if (method === 'pressKey') { sent.push('pressKey ' + params.key); d.tree += '\nSave failed' }
+    return call(method, params, signal)
+  }
+  const r = await execute(d, { plan: 'replace-lines [["Old","New"]]\nkey cmd+s', until: 'New' })
+  assert.equal(r.status, 'unverified')
+  assert.deepEqual(sent, ['paste', 'pressKey s'])
+  assert.match(r.tree, /Save failed/)
+})
+
+test('a task planner edit and failed save is not matched by an echoed field value', async () => {
+  const d = form({ saved: false })
+  d.plan = async function* () { yield output('fill Title = Gold\nfind Save\ndone\n'); yield finish }
+  const r = await execute(d, { ...task, goal: 'Edit the draft', until: 'Gold', rounds: 1 })
+  assert.equal(r.status, 'unverified')
+  assert.deepEqual(d.sent.map(s => s.elementId), ['1', '8'])
+  assert.match(r.tree, /Check the fields and try again/)
+  assert.doesNotMatch(r.tree, /Saved/)
+})
+
+test('a task planner does not treat pre-existing field text as an already satisfied receipt', async () => {
+  const d = form()
+  d.tree = d.tree.replace('"Old"', '"Gold"')
+  let planned = 0
+  d.plan = async function* () { planned++; yield output('done\n'); yield finish }
+  const r = await execute(d, { ...task, goal: 'Edit the draft', until: 'Gold', rounds: 1 })
+  assert.equal(r.status, 'unverified')
+  assert.ok(planned >= 1)
+  assert.deepEqual(d.sent, [])
 })
