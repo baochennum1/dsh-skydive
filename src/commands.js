@@ -1,0 +1,113 @@
+// Keep the planner language closed. All user strings remain data through dispatch.
+export const grammar = `One command per line. Coordinates are integers in window thousandths (0..999).
+invoke ID | find UNIQUE_LABEL | click ID | click X Y [double|right] | move X Y
+drag X Y X Y | scroll down|up|left|right LINES [X Y] (1..10)
+type TEXT | paste TEXT | set ID TEXT | select ID TEXT | key cmd+shift+a
+wait MS (1..2000) | expect VISIBLE_TEXT | refresh | done
+IDs are from [ID] in the current accessibility tree. Text is literal after one space.
+Use refresh to end a burst and request another observation. Use done to request verification.`
+
+export const limits = Object.freeze({ lines: 32, line: 4096, total: 16384 })
+const modifiers = new Map(Object.entries({
+  cmd: 'command', command: 'command', ctrl: 'control', control: 'control',
+  alt: 'option', option: 'option', shift: 'shift', win: 'win', fn: 'fn',
+}))
+
+export function command(line) {
+  if (typeof line !== 'string' || !line.trim() || line.length > limits.line ||
+      /[\x00-\x1f\x7f\u2028\u2029]/u.test(line)) throw new Error('Invalid command line')
+  const [op, ...args] = line.trimStart().split(' ')
+  const invalid = () => { throw new Error('Invalid command or arguments. Check the line grammar.') }
+  const count = (...sizes) => { if (!sizes.includes(args.length)) invalid() }
+  const int = (s, max, min = 0) => {
+    if (!/^\d{1,6}$/.test(s) || +s < min || +s > max) invalid()
+    return +s
+  }
+  const id = () => {
+    if (!/^[\w.:-]{1,96}$/.test(args[0] ?? '')) invalid()
+    return args[0]
+  }
+  const text = (start = 0) => {
+    const value = args.slice(start).join(' ')
+    if (!value.length) invalid()
+    return value
+  }
+  const point = (i = 0) => ({ x: int(args[i], 999), y: int(args[i + 1], 999) })
+  switch (op) {
+    case 'invoke':
+      count(1)
+      return { op, id: id() }
+    case 'click':
+      if (args.length === 1) return { op, id: id() }
+      count(2, 3)
+      if (args.length === 3 && !['double', 'right'].includes(args[2])) invalid()
+      return { op, ...point(), kind: args[2] ?? 'left' }
+    case 'move':
+      count(2)
+      return { op, ...point() }
+    case 'drag':
+      count(4)
+      return { op, from: point(), to: point(2) }
+    case 'scroll': {
+      count(2, 4)
+      const direction = args[0]
+      if (!['up', 'down', 'left', 'right'].includes(direction)) invalid()
+      const n = int(args[1], 10, 1)
+      return { op, ...(args.length === 2 ? { x: 500, y: 500 } : point(2)),
+        dx: direction === 'left' ? n : direction === 'right' ? -n : 0,
+        dy: direction === 'up' ? n : direction === 'down' ? -n : 0 }
+    }
+    case 'key': {
+      count(1)
+      const parts = args[0].toLowerCase().split('+')
+      const key = parts.pop()
+      const mods = parts.map(k => modifiers.get(k))
+      if (mods.includes(undefined) || new Set(mods).size !== mods.length ||
+          !/^(?:[a-z0-9._,;\-=/\[\]]|f(?:[1-9]|1[0-9]|20)|enter|return|tab|space|esc|escape|backspace|delete|forwarddelete|up|down|left|right|home|end|pageup|pagedown)$/.test(key)) invalid()
+      return { op, key, mods }
+    }
+    case 'type': case 'paste':
+      return { op, text: text() }
+    case 'expect': case 'find':
+      if (!text().trim()) invalid()
+      return { op, text: text().trim() }
+    case 'set': case 'select':
+      return { op, id: id(), text: text(1) }
+    case 'wait':
+      count(1)
+      return { op, ms: int(args[0], 2000, 1) }
+    case 'done': case 'refresh':
+      count(0)
+      return { op }
+    default:
+      invalid()
+  }
+}
+
+export function parsePlan(input) {
+  if (typeof input !== 'string' || input.length > limits.total) throw new Error('Invalid plan length')
+  const lines = input.split(/\r?\n/u).filter(s => s.trim())
+  if (!lines.length || lines.length > limits.lines) throw new Error('Expected 1..32 commands')
+  const steps = lines.map(command)
+  if (steps.slice(0, -1).some(isEnd)) throw new Error('Commands after end of burst')
+  return steps
+}
+
+export const isEnd = step => step.op === 'done' || step.op === 'refresh'
+
+// Fast path only for unambiguous, complete instructions. Never match a substring of a goal.
+export function shortcut(input) {
+  const goal = input.trim()
+  const scroll = /^(?:scroll (up|down|left|right)|向([上下左右])滚动)\s*(\d+)?(?: lines?|行)?$/i.exec(goal)
+  if (scroll) {
+    const direction = scroll[1]?.toLowerCase() ?? ({ 上: 'up', 下: 'down', 左: 'left', 右: 'right' })[scroll[2]]
+    return command('scroll ' + direction + ' ' + (scroll[3] ?? '3'))
+  }
+  const key = /^(?:press |按下\s*)(\S+)$/i.exec(goal)
+  if (key) return command('key ' + key[1])
+  const label = /^(?:click |点击\s*)["“]([^"”\n]+)["”]$/i.exec(goal)
+  if (label) return command('find ' + label[1])
+  if (/^(?:next tab|下一个标签页)$/i.test(goal)) return command('key ctrl+tab')
+  if (/^(?:previous tab|上一个标签页)$/i.test(goal)) return command('key ctrl+shift+tab')
+  return null
+}

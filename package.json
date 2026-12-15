@@ -1,0 +1,8 @@
+{
+  "name": "dsh-cua-flow",
+  "version": "0.1.0",
+  "description": "Window-scoped streaming computer use for DeepSeek Harness",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test test/*.test.js" }
+}
