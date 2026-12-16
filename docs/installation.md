@@ -17,7 +17,7 @@
 
 虚拟指针由 DSH 绘制。旧版插件即便没有 `pointerOverlay` 字段，宿主也可能已开启动画。
 
-## DSH Web
+## 从 npm 安装
 
 ### 1. 找到命令行入口
 
@@ -27,15 +27,37 @@
 DSH="$(command -v dsh || printf '%s' '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh')"
 ```
 
-### 2. 安装一个版本
+### 2. 选择使用的客户端
 
-**npm 发布版**
+在 DSH 0.3.0-rc.2 中，`plugin` 必须指定 `--profile`。只写包名即可安装 npm 最新发布版。两个配置相互独立。
+
+**DSH Desktop** 先打开一次桌面应用初始化配置，随后用 ⌘Q 完全退出。只关闭窗口可能会留下后台进程。详见 [Desktop 官方说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/desktop/README.zh.md)。
 
 ```sh
-"$DSH" plugin --profile web add dsh-skydive@0.2.0
+"$DSH" plugin --profile desktop add dsh-skydive
 ```
 
-**源码版**
+**DSH Web**
+
+```sh
+"$DSH" plugin --profile web add dsh-skydive
+```
+
+### 3. 验证加载
+
+重新打开对应的 DSH，在插件页启用「自动电脑操作」。新建会话，发送下面这句话。
+
+> 用 cua_flow 调用 status。只告诉我桌面是否锁定、有哪些可用操作和当前调用通道。不要打开应用或执行输入。
+
+结果中应有 `caps` 和 `transport`。先确认 `caps.sessionLocked` 为 `false`。再用 [windows 和 observe](usage.md) 确认目标窗口。
+
+Web 用户还可以检查配置。
+
+```sh
+"$DSH" web --dump-config | grep -A2 'id: cua-flow'
+```
+
+## 从源码安装
 
 已有源码时直接在仓库根目录运行最后三条命令。压缩包内的版本号可能与发布版相同，复现问题时请附上 `git rev-parse --short HEAD` 的输出。
 
@@ -44,26 +66,19 @@ git clone https://github.com/howtomakeaname/dsh-skydive.git
 cd dsh-skydive
 npm test
 archive="$(npm pack --silent)"
-"$DSH" plugin --profile web add "$PWD/$archive"
+printf '%s\n' "$PWD/$archive"
 ```
 
 切换版本前先移除同一配置里的旧包。旧包名 `dsh-cua-flow` 和新包名 `dsh-skydive` 都会注册 `cua_flow`。
 
-### 3. 验证加载
+Desktop 用户可在插件管理器中选择上一步打印的压缩包。也可完全退出桌面应用后使用第一条命令。Web 用户只执行第二条。
 
 ```sh
-"$DSH" web --dump-config | grep -A2 'id: cua-flow'
+"$DSH" plugin --profile desktop add "$PWD/$archive"
+"$DSH" plugin --profile web add "$PWD/$archive"
 ```
 
-重启 DSH Web，在插件页启用「自动电脑操作」。新建会话，发送下面这句话。
-
-> 用 cua_flow 调用 status。只告诉我桌面是否锁定、有哪些可用操作和当前调用通道。不要打开应用或执行输入。
-
-结果中应有 `caps` 和 `transport`。先确认 `caps.sessionLocked` 为 `false`。再用 [windows 和 observe](usage.md) 确认目标窗口。
-
-## DSH Desktop
-
-Desktop 独立管理插件。按上面的源码版步骤运行到 `npm pack`，用 `printf '%s\n' "$PWD/$archive"` 查看本地包路径。在桌面应用的插件管理器中安装这个压缩包，启用自动电脑操作，再新建会话验证。Web 配置下的增删不会同步到 Desktop。
+重启对应客户端，按上面的步骤验证加载。
 
 ## 常见问题
 

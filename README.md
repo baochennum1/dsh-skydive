@@ -12,14 +12,21 @@
 
 ## 快速开始
 
-在已配置模型的 DSH Web 中安装 [npm 版](https://www.npmjs.com/package/dsh-skydive)。已验证的环境为 Apple 芯片 Mac、DSH 0.3.0-rc.2 和 Node.js 22。
+选你使用的一端安装 [npm 最新发布版](https://www.npmjs.com/package/dsh-skydive)。Desktop 和 Web 各自管理插件。
+
+**Desktop** 先打开一次 DeepSeek Harness 桌面应用，再完全退出。
 
 ```sh
-dsh plugin --profile web add \
-  dsh-skydive@0.2.0
+dsh plugin --profile desktop add dsh-skydive
 ```
 
-重启 DSH Web，在插件页启用「自动电脑操作」，确认 macOS 已授予 DSH 辅助功能权限。新建会话，先检查连接。
+**Web**
+
+```sh
+dsh plugin --profile web add dsh-skydive
+```
+
+重新打开对应的 DSH，在插件页启用「自动电脑操作」，确认 macOS 已授予 DSH 辅助功能权限。配置好模型后，新建会话检查连接。
 
 > 用 cua_flow 调用 status，告诉我当前操作通道和桌面锁定状态。不要打开应用或输入内容。
 
@@ -27,7 +34,7 @@ dsh plugin --profile web add \
 
 > 在 Chrome 书签管理器中，把唯一的「项目草稿」改名为「项目文档」，网址不变。先预览，等我确认后在后台保存一次，回到列表核对新名称。
 
-**DSH Desktop** 从插件管理器安装本地压缩包。批量对话框、表格计算和本文的跨应用测试使用源码版。Web 和 Desktop 各自管理插件。[版本差异与安装步骤](docs/installation.md#选择版本)
+找不到 `dsh` 时，可用桌面应用自带的 CLI。批量菜单、表格计算和下方跨应用测试使用源码版。[版本差异与安装步骤](docs/installation.md#选择版本)
 
 <details>
 <summary>从源码打包</summary>

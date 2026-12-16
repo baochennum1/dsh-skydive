@@ -12,14 +12,21 @@ The diagram follows one of four bookmarks. Each tick is a recorded input from th
 
 ## Quick start
 
-Install the [npm package](https://www.npmjs.com/package/dsh-skydive) in DSH Web with a model already configured. Tested on Apple silicon with DSH 0.3.0-rc.2 and Node.js 22.
+Install the [latest npm release](https://www.npmjs.com/package/dsh-skydive) in the profile you use. Desktop and Web manage plugins independently.
+
+**Desktop** — Launch DeepSeek Harness once, then quit it completely before installing.
 
 ```sh
-dsh plugin --profile web add \
-  dsh-skydive@0.2.0
+dsh plugin --profile desktop add dsh-skydive
 ```
 
-Restart DSH Web, enable computer use on the plugins page and grant DSH Accessibility access on macOS. Open a fresh session and check the connection.
+**Web**
+
+```sh
+dsh plugin --profile web add dsh-skydive
+```
+
+Restart the selected app. Enable computer use on the plugins page and check macOS Accessibility access for DSH. With a model configured, open a new chat and check the connection.
 
 > Call status with cua_flow. Report the current transport and desktop lock state. Do not open an app or send input.
 
@@ -27,7 +34,7 @@ Once `caps.sessionLocked` is `false`, try an edit in a test window.
 
 > In Chrome Bookmark Manager, rename the only “Project draft” bookmark to “Project docs”. Keep the URL. Preview first. After I confirm, save once in the background and verify the new title in the list.
 
-**DSH Desktop** installs a local archive through its own plugin manager. Batch dialogs, table calculations and the cross-app benchmarks use source builds. [Versions and installation](installation.md#选择版本)
+If `dsh` is missing from your PATH, use the CLI bundled with Desktop. Batch dialogs, table calculations and the cross-app benchmarks below use source builds. [Versions and installation](installation.md#选择版本)
 
 <details>
 <summary>Build a local archive</summary>

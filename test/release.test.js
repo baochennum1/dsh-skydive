@@ -14,7 +14,14 @@ test('package identity, DSH patch and install instructions agree', () => {
   const manifest = JSON.parse(read('package.json'))
   assert.equal(manifest.name, name)
   assert.ok(read(manifest.dsh.bundle.patch).includes('name: ' + name))
-  assert.ok(read('README.md').includes(name + '@' + manifest.version))
+  for (const file of ['README.md', 'docs/README.en.md', 'docs/installation.md']) {
+    const cli = file === 'docs/installation.md' ? '"$DSH"' : 'dsh'
+    for (const profile of ['desktop', 'web']) {
+      const command = `${cli} plugin --profile ${profile} add ${name}`
+      assert.ok(read(file).split('\n').includes(command), `${file} missing ${command}`)
+    }
+  }
+  assert.ok(read('docs/installation.md').includes('npm ' + manifest.version))
   assert.ok(!manifest.files.includes('bench'))
   assert.equal(manifest.publishConfig.registry, 'https://registry.npmjs.org/')
 })
