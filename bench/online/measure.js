@@ -9,6 +9,8 @@ function recordFlow(row, args) {
   }
   const op = typeof value?.op === 'string' && /^[a-z_]{1,32}$/.test(value.op) ? value.op : 'invalid'
   row.ops.push(op)
+  if (op === 'observe' && value.table) (row.workflows ??= []).push('table')
+  if (op === 'apply' && Array.isArray(value.items)) (row.workflows ??= []).push(value.read ? 'inspectItems' : 'editItems')
   if (['act', 'task', 'apply'].includes(op)) {
     const mode = value.mode === undefined ? 'omitted' :
       ['preview', 'guide', 'background', 'drive'].includes(value.mode) ? value.mode : 'invalid'
@@ -52,7 +54,12 @@ export function measure(ctx, getCurrent, inputs, limits = { models: 14, tools: 8
       const m = e.data.message
       const text = m.content.filter(c => c.type === 'text').map(c => c.text).join(' ')
       if (!m.isError && row.inputs.length && text.includes(current.receipt)) row.verified = true
-      if (m.isError) row.errors.push(e.data.error?.code ?? 'TOOL_ERROR')
+      if (m.isError) {
+        row.errors.push(e.data.error?.code ?? 'TOOL_ERROR')
+        if (e.data.error?.code === 'SESSION_LOCKED' || /An unlocked desktop is required|\bSESSION_LOCKED\b/.test(text)) {
+          row.interruption = 'locked'
+        }
+      }
       if (debug) console.log('result', text.slice(0, 950))
     }
     if (e.type === 'assistant/message') {

@@ -115,3 +115,24 @@ test('ops stay per trial and are summarized only when a run recorded them', () =
   assert.ok(!('ops' in legacy))
   assert.ok(!('plans' in legacy))
 })
+
+test('office reports record workflow types, count pointer events and distinguish a locked desktop', () => {
+  const handlers = {}, session = {}
+  const row = { group: 'flow', tools: [], ops: [], errors: [], end: 'completed', pointerEvents: 8 }
+  measure({ on: (event, fn) => { handlers[event] = fn } }, () => ({ agent: { session }, row }), new Set())
+  for (const args of [{ op: 'observe', table: { where: [['A', 'private']] } },
+    { op: 'apply', items: [{ menu: 'private' }], read: ['Field'] }, { op: 'apply', items: [] }]) {
+    handlers['session/event'](session, { type: 'tool/call', data: { name: 'cua_flow', arguments: args } })
+  }
+  const state = { correct: true, attempts: 1, mistakes: 0 }
+  assert.equal(score(row, state).success, true)
+  const message = { isError: true, content: [{ type: 'text', text: 'Error: An unlocked desktop is required' }] }
+  handlers['session/event'](session, { type: 'tool/result', data: { message } })
+  assert.equal(row.interruption, 'locked')
+  assert.equal(score(row, state).success, false)
+  const stats = summarize([row]).flow
+  assert.deepEqual(stats.workflows, { table: 1, inspectItems: 1, editItems: 1 })
+  assert.equal(stats.pointerEvents, 8)
+  assert.equal(stats.interruptions, 1)
+  assert.ok(!JSON.stringify(row).includes('private'))
+})

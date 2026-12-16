@@ -26,7 +26,7 @@ DSH="$(command -v dsh || printf '%s' '/Applications/DeepSeek Harness.app/Content
 
 在本仓库开发版中，标准预设调用 `{"op":"status"}` 查看 `pointerOverlay.available`。它表示组件已注册，不能证明某次操作可见。Desktop 已加载组件时，在偏好设置中打开「显示操作动画」可显示移动过程。关闭后保留静态指针和边框，系统的减弱动态效果也可能生效。
 
-macOS 的独立 headless 配置已加载电脑操作、同时缺少 `ui-cua` 和动画组件时，可追加 [静态指针配置](profiles/pointer-macos.yml)。已有组件的配置不要重复加载。实测脚本可用 `FLOW_POINTER=static npm run bench:office`，或设为 `animated` 观察移动轨迹。默认 `off` 沿用原来的无动画测试配置。动画等待会计入耗时，两个对照组使用相同设置。
+macOS 的独立 headless 配置已加载电脑操作、同时缺少 `ui-cua` 和动画组件时，可追加 [静态指针配置](profiles/pointer-macos.yml)。已有组件的配置不要重复加载。实测脚本可用 `FLOW_POINTER=static npm run bench:office`，或设为 `animated` 观察移动轨迹。复杂任务默认 `static`，设为 `off` 可复现之前无动画的配置。其他测试默认不加载动画组件。动画等待会计入耗时，两个对照组使用相同设置。
 
 ## 可选的语音面板
 

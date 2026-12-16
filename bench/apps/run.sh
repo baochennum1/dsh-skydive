@@ -3,7 +3,10 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 root="$PWD"
 entry=apps
-if [[ "${FLOW_COMPLEX:-0}" == 1 ]]; then entry=office; fi
+if [[ "${FLOW_COMPLEX:-0}" == 1 ]]; then
+  entry=office
+  export FLOW_POINTER="${FLOW_POINTER:-static}"
+fi
 cli="${DSH_CLI:-/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh}"
 credential="${DSH_HOME:-$HOME/.dsh}/.credentials.yaml"
 work=$(mktemp -d /private/tmp/desktop-apps.XXXXXXXX)

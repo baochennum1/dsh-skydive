@@ -7,7 +7,7 @@ export function score(row, { correct, attempts, mistakes }) {
   const assigned = row.group === 'flow' ? 'cua_flow' : 'cua_run_code'
   const adherent = row.tools.length > 0 && row.tools.every(t => t === assigned)
   return { correct, attempts, mistakes, adherent,
-    success: correct && attempts === (row.requiredSaves ?? 1) && !mistakes && adherent && row.end === 'completed' }
+    success: !row.interruption && correct && attempts === (row.requiredSaves ?? 1) && !mistakes && adherent && row.end === 'completed' }
 }
 
 function timing(values) {
@@ -34,6 +34,11 @@ export function summarize(rows) {
       firstMs: timing(data.map(r => r.firstMs)), totalMs: timing(data.map(r => r.totalMs)),
       tools: timing(data.map(r => r.tools.length)), models: timing(data.map(r => r.models)),
       ...(hasOps ? { ops: counts(data, 'ops'), plans: timing(data.map(r => r.plans)) } : {}),
+      ...(data.some(r => r.interruption) ? { interruptions: count(r => r.interruption) } : {}),
+      ...(data.some(r => r.workflows) ? { workflows: counts(data, 'workflows') } : {}),
+      ...(data.some(r => Number.isInteger(r.pointerEvents)) ? {
+        pointerEvents: data.reduce((n, r) => n + (r.pointerEvents ?? 0), 0),
+      } : {}),
       ...(data.some(r => r.actionModes) ? { actionModes: counts(data, 'actionModes') } : {}) }]
   }))
 }

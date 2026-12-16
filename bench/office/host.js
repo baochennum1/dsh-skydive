@@ -131,8 +131,12 @@ export function apply(ctx) {
       const status = await send('cua_flow', { op: 'status' })
       assert.equal(status.caps.sessionLocked, false, 'Desktop locked')
       if (pointer !== 'off') {
-        assert.equal(status.pointerOverlay?.available, true, 'No native animator registered')
-        assert.equal(status.pointerOverlay.reducedMotionRequested, pointer === 'static', 'Unexpected animation preference')
+        const preference = ctx.get('cuaAnimationPreference')
+        assert.equal(preference?.available(), true, 'No native animator registered')
+        assert.equal(preference.blocked.get(), pointer === 'static', 'Unexpected animation preference')
+        if (status.pointerOverlay) assert.deepEqual(status.pointerOverlay, {
+          available: true, reducedMotionRequested: pointer === 'static',
+        })
       }
       for (const side of sides) {
         const part = spec[side]
@@ -165,6 +169,7 @@ export function apply(ctx) {
       clearTimeout(timer)
       const attempts = current.saves
       current = undefined
+      if ((await send('cua_flow', { op: 'status' })).caps.sessionLocked) row.interruption = 'locked'
       // Allow Chrome to flush its asynchronous bookmark store without charging either agent for scoring.
       await delay(500)
       let verdict = grade(spec, initial, snapshot(targets, spec))
