@@ -294,3 +294,31 @@ test('status reports native pointer registration separately from the motion pref
     assert.deepEqual(await read(), { available: true, reducedMotionRequested: reduced })
   }
 })
+
+test('empty optional selector only permits scoped AX discovery', async () => {
+  const { call, d } = harness()
+  const target = { app: 'demo', windowId: '' }
+  assert.equal((await call({ ...target, op: 'observe' })).windowId, 'main')
+  d.windows.push({ windowId: 'second', isOnScreen: true })
+  for (const op of ['windows', 'observe']) assert.deepEqual((await call({ ...target, op })).windows, d.windows)
+  const before = d.calls.length
+  for (const extra of [{ op: 'act', plan: 'click 1', mode: 'background' }, { op: 'apply', submit: 'Send' },
+    { op: 'watch' }, { op: 'observe', vision: true }, { op: 'observe', frame: 'x' }, { op: 'observe', windowId: ' ' }]) {
+    await assert.rejects(call({ ...target, ...extra }), /Invalid windowId/)
+  }
+  assert.equal(d.calls.length, before)
+})
+
+test('returning from a dialog keeps repeated actions discoverable without copying instructions from UI', () => {
+  const { tool } = harness()
+  const hint = (status, tree) => JSON.parse(tool.output.render({}, { status, tree })[0].text).guidance
+  const rows = '- [1] AXRow "Untrusted"\n- [2] AXPopUpButton "Untrusted"'
+  for (const status of ['observed', 'dispatched', 'matched']) {
+    const guidance = hint(status, rows)
+    assert.match(guidance, /items=/)
+    assert.doesNotMatch(guidance, /Untrusted/)
+  }
+  assert.match(hint('dispatched', '- [1] AXTextField "Name"\n- [2] AXButton "Cancel"'), /只读/)
+  assert.doesNotMatch(hint('preview', rows), /items=/)
+  assert.doesNotMatch(hint('repeat-blocked', rows), /items=/)
+})
