@@ -170,3 +170,18 @@ test('direct checks only resolve an unambiguous visible fixture after a zero-inp
     }
   }
 })
+
+test('paired timing excludes early failures and takes differences before aggregating', async () => {
+  const { pairedTiming } = await import('../bench/office/pairs.js')
+  const pair = (i, a, b, success = true) => ['builtin', 'flow'].map((group, j) =>
+    ({ task: 'audit', pair: i, group, totalMs: j ? b : a, success: j ? success : true }))
+  const failed = pair(4, 50, 1, false)
+  const rows = [...pair(1, 20, 24), ...pair(2, 30, 15), ...pair(3, 10, 12), ...failed]
+  assert.equal(pairedTiming(failed).medianDeltaMs, null)
+  const result = pairedTiming(rows)
+  assert.equal(result.faster, 1)
+  assert.equal(result.bothPassed, 3)
+  assert.equal(result.medianDeltaMs, 2)
+  assert.throws(() => pairedTiming(rows.slice(1)), /Incomplete pair/)
+  assert.throws(() => pairedTiming([...rows, ...failed]), /Duplicate observation/)
+})

@@ -99,6 +99,8 @@ export function apply(ctx) {
   measure(ctx, () => current, inputs, limits)
   const workflow = process.env.FLOW_WORKFLOW === '1'
   assert.ok(!extended || (!checks && !workflow), 'Extended suite uses natural requests only')
+  const group = process.env.FLOW_GROUP
+  assert.ok(group === undefined || (extended && ['builtin', 'flow'].includes(group)), 'Invalid extended trial group')
   const pointer = process.env.FLOW_POINTER ?? 'off'
   ctx.on('cua/operation-prepare', ({ sessionId, windowId, input }) => {
     if (current && sessionId === current.agent.id && windowId !== undefined && input?.type === 'pointer') {
@@ -223,10 +225,10 @@ export function apply(ctx) {
   }
 
   async function main() {
-    if (!checks) console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions, suite: 'office', pointer, workflow, tasks: selected, limits }))
+    if (!checks) console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions, suite: 'office', pointer, workflow, tasks: selected, limits, ...(group && { groups: [group] }) }))
     for (let i = 0; i < repetitions; i++) {
       for (const [j, task] of selected.entries()) {
-        const order = checks ? ['flow'] : (i + j) % 2 ? ['flow', 'builtin'] : ['builtin', 'flow']
+        const order = checks ? ['flow'] : group ? [group] : (i + j) % 2 ? ['flow', 'builtin'] : ['builtin', 'flow']
         for (const group of order) await trial(group, extended ? extendedCase(task, i) : officeCase(task, i), i + 1)
       }
     }

@@ -56,6 +56,7 @@ test('a focused long run reports only the tasks and groups recorded in its route
   assert.deepEqual(Object.keys(data.byTask), ['game2048long'])
   assert.equal(data.all.flow.successes, 1)
   assert.equal(data.all.builtin.trials, 0)
+  assert.equal(data.pairedSuccess.flow.trials, 0)
 })
 
 function guard(exec, { group = 'flow', ...overrides } = {}) {

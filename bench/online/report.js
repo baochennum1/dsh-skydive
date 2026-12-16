@@ -58,6 +58,7 @@ export function report(log) {
   const groups = route.groups ?? ['builtin', 'flow']
   assert.ok(Array.isArray(groups) && groups.length > 0 && groups.every(group => ['builtin', 'flow'].includes(group)),
     'Invalid run groups')
+  assert.equal(new Set(groups).size, groups.length, 'Duplicate run groups')
   const rows = records('TRIAL')
   const paired = []
   const pairedCorrect = []
@@ -67,7 +68,7 @@ export function report(log) {
       const pair = rows.filter(r => r.pair === i && r.task === task)
       assert.deepEqual(pair.map(r => r.group).sort(), [...groups].sort())
       if (pair.every(r => r.correct && !r.interruption)) pairedCorrect.push(...pair)
-      if (pair.every(r => r.success)) paired.push(...pair)
+      if (groups.length === 2 && pair.every(r => r.success)) paired.push(...pair)
     }
   }
   return { route, all: summarize(rows), pairedSuccess: summarize(paired),
