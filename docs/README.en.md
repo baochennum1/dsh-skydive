@@ -52,9 +52,9 @@ Select the printed path in Desktop. For Web, run `dsh plugin --profile web add "
 
 ## Speed and accuracy
 
-We ran DSH with the official `deepseek-flash` model, comparing its built-in `cua_run_code` with a development build of `cua_flow` in Writer and Chrome. **Skydive passed 9 of 10 office tasks and the built-in tool passed 5.** Independent checks of the saved files found 53/58 and 33/58 correct items respectively.
+We ran DSH with the official `deepseek-flash` model, comparing DSH’s built-in CUA (`cua_run_code`) with a development build of DSH-SkyDive (`cua_flow`) in Writer and Chrome. **Skydive passed 9 of 10 office tasks and the built-in tool passed 5.** Independent checks of the saved files found 53/58 and 33/58 correct items respectively.
 
-| Task | Built-in | Skydive | End-to-end time on shared successes |
+| Task | DSH built-in CUA | DSH-SkyDive | End-to-end time on shared successes |
 | --- | ---: | ---: | --- |
 | [Two-window office work](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/fresh.md#双窗口) | 5/6 | 6/6 | Faster in 4/5 pairs, median **4.63 s saved** |
 | [Three-window handovers and audits](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/fresh.md#三窗口) | 0/4 | 3/4 | No shared successes to compare |

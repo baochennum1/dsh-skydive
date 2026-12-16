@@ -6,7 +6,7 @@
 
 2026-12-16 在本机 DSH 0.3.0-rc.2 上用官方 `deepseek-flash` 关闭推理，插件包取自 `eaa264b`。让 DSH 内置的 `cua_run_code` 和 Skydive 的 `cua_flow` 分别玩四轮真实网页。两个独立 Chrome 配置从零分开始，随机棋盘不同。只允许给指定窗口发送后台方向键，禁止重开。以下为[四组完整记录](recorded-result.json)中的第一组。所有时间都从发出请求开始。
 
-| 观测点 | DSH 内置 | Skydive |
+| 观测点 | DSH 内置 CUA | DSH-SkyDive |
 | --- | ---: | ---: |
 | DSH 首次尝试派发输入 | 3.809 s | 3.260 s |
 | 首次收到按键已派发的回执 | 6.166 s | 3.302 s |

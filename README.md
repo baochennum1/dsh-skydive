@@ -52,9 +52,9 @@ Desktop 选择上一步输出的文件。Web 用户可在同一终端运行 `dsh
 
 ## 实际快了多少
 
-在本机 DSH 中用官方 `deepseek-flash`，让内置的 `cua_run_code` 和 Skydive 的 `cua_flow` 分别操作真实 Writer 和 Chrome。**10 组办公任务，Skydive 通过 9 组，内置通过 5 组。** 保存后逐项核对，分别写对 53/58 和 33/58 项。
+在本机 DSH 中用官方 `deepseek-flash`，让DSH 内置 CUA（`cua_run_code`）和 DSH-SkyDive（`cua_flow`） 分别操作真实 Writer 和 Chrome。**10 组办公任务，Skydive 通过 9 组，内置通过 5 组。** 保存后逐项核对，分别写对 53/58 和 33/58 项。
 
-| 任务 | 内置通过 | Skydive 通过 | 双方都成功时的整轮耗时 |
+| 任务 | DSH 内置 CUA 通过 | DSH-SkyDive 通过 | 双方都成功时的整轮耗时 |
 | --- | ---: | ---: | --- |
 | [双窗口对账、迁移、审计](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/fresh.md#双窗口) | 5/6 | 6/6 | 5 对中 4 对更快，逐对节省时间的中位数为 **4.63 秒** |
 | [三窗口交接、盘点](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/fresh.md#三窗口) | 0/4 | 3/4 | 没有共同成功的任务，无法比较 |

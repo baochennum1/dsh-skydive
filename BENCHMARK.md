@@ -10,7 +10,7 @@
 
 各批次使用不同开发版本或业务数据，分开列出。整轮速度只比较同一数据下双方都严格通过的任务。失败和超限保留在通过率中。
 
-| 在线实验 | DSH 内置 | Skydive | 同任务配对结果 |
+| 在线实验 | DSH 内置 CUA | DSH-SkyDive | 同任务配对结果 |
 | --- | ---: | ---: | --- |
 | [双窗口办公，第 3、4 套](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/fresh.md#双窗口) | 5/6 | 6/6 | 共同通过 5 对，整轮 4 对更快，1 对慢 804 ms |
 | [三窗口交接与盘点，第 3、4 套](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/fresh.md#三窗口) | 0/4 | 3/4 | 无共同通过任务。两组各有一次交接误报完成 |
