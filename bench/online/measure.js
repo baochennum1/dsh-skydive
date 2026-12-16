@@ -25,7 +25,9 @@ export function measure(ctx, getCurrent, inputs, limits = { models: 14, tools: 8
     if (!current || e.sessionId !== current.agent.id) return
     const { row, start } = current
     if (inputs.has(e.method)) {
-      row.firstMs ??= Math.round(now() - start)
+      const elapsed = Math.round(now() - start)
+      row.firstMs ??= elapsed
+      row.interaction?.inputMs.push(elapsed)
       row.inputs.push(e.method)
     } else if (e.method === 'getState') row.reads++
   })

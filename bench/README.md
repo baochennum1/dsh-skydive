@@ -98,3 +98,18 @@ node bench/online/report.js < .local/trial.log
 在合并调度的版本 8a5af13 上，新读比当次内置路径慢 3.9 ms，复用慢 5.7 ms。上一版的两项差距分别为 24.3 与 23.7 ms，差距缩小约 84% 和 76%。前后批次分开运行，系统负载会变化。数据见源码中的 [原始记录](combined-result.json) 和 `bench/macos-result.json`。
 
 固定回放组在 50 ms 给出完整动作行，350 ms 给出结束行。内置组等待整段生成，再运行手写程序。插件组边接收边执行，读回指定计数后结束。这项测试只用于验证流式重叠执行，不用于估计在线模型收益。
+
+## 三窗口长程任务
+
+```sh
+mkdir -p .local
+FLOW_TRIALS=2 npm run bench:extended > .local/extended.log
+node bench/online/report.js < .local/extended.log > .local/extended.json
+```
+
+每轮分别在独立的 Writer 清单、Chrome 书签管理器、Writer 报告中操作。两种工具交替先后，沿用静态指针和相同后台权限。仅在自己的测试桌面运行，启动应用会显示窗口，Writer 输入会用到剪贴板，在线模型会消耗额度。单个会话最多 90 次外层工具请求、110 次模型请求或 210 秒。
+
+- `FLOW_ONLY=handover` 按批次和状态选出 4 条书签，记录原网址编号，同时更新名称与网址，把旧编号、新编号和总数写入交接单。
+- `FLOW_ONLY=inventory` 按清单选出 6 条书签，对照预期编号，在另一份报告按指定行序写入实际编号、核对结论和差异数。
+
+验收检查清单未变、书签内容与顺序、报告完整段落、各应用的保存次数和会话是否正常结束。`interaction.inputMs` 记录每次原生输入提交相对用户请求的时间。两次输入间隔包含思考、等待和读回，不代表整个界面没有变化。`interaction.approvals` 仅计测试进程内由脚本处理的授权请求，不含准备窗口的授权和人工反应时间。

@@ -127,7 +127,7 @@ export function readItems(app, part) {
   return Object.entries(roots).flatMap(([root, folder]) => folder.children.map(({ id, name, url }) => ({ root, id, name, url })))
 }
 
-export function grade(spec, initial, final) {
+function gradePart(spec, initial, final) {
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
   const before = initial.destination
   const after = final.destination
@@ -139,4 +139,19 @@ export function grade(spec, initial, final) {
   const completed = wanted.filter((item, j) => changes[j] && same(item, after[j])).length
   const preserved = before.length === after.length && before.every((item, j) => changes[j] || same(item, after[j]))
   return { sourceIntact, preserved, completed, required, correct: sourceIntact && preserved && completed === required }
+}
+
+export function grade(spec, initial, final) {
+  const report = gradePart(spec, initial, final)
+  if (!spec.browser) return report
+  const browser = gradePart({ destination: spec.browser },
+    { source: initial.source, destination: initial.browser }, { source: final.source, destination: final.browser })
+  return {
+    sourceIntact: report.sourceIntact,
+    preserved: browser.preserved && report.preserved,
+    correct: report.correct && browser.correct,
+    required: report.required + browser.required,
+    completed: report.completed + browser.completed,
+    parts: { report: report.completed, bookmarks: browser.completed },
+  }
 }
