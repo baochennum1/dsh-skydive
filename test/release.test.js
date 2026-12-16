@@ -48,6 +48,32 @@ test('published benchmark reports recompute from every recorded trial', () => {
   }
 })
 
+test('recorded scores distinguish dispatch, acknowledgment, observation and interrupted sessions', () => {
+  const complete = JSON.parse(read('bench/long/recorded-result.json'))
+  const events = read('bench/long/recorded-interruption.jsonl').trim().split('\n').map(line => JSON.parse(line))
+  const { route, startPair } = events[0]
+  const partial = events.slice(1, -1).map(e => e.trial)
+  assert.deepEqual(events.at(-1), { interruption: 'locked', nextPair: startPair + 1 })
+  assert.ok(partial.some(row => row.interruption === 'locked' && !row.success))
+  assert.ok(partial.every(row => row.pair === startPair))
+  assert.throws(() => report(['ROUTE ' + JSON.stringify(route),
+    ...partial.map(row => 'TRIAL ' + JSON.stringify(row))].join('\n')), /Incomplete run/)
+  for (const row of [...complete.rows, ...partial]) {
+    const { hitMs, firstAckMs, previousSampleMs, keys, maxGapMs } = row.recording
+    assert.equal(row.success, score(row, row).success)
+    assert.equal(row.startScore, 0)
+    assert.ok(keys <= row.inputs.length && row.inputs.every(input => input === 'pressKey'))
+    assert.ok(row.firstMs <= firstAckMs && firstAckMs <= row.totalMs)
+    assert.equal(row.score, row.evidence.score)
+    assert.equal(hitMs !== null, row.score >= 100)
+    if (hitMs === null) assert.equal(previousSampleMs, null)
+    else {
+      assert.ok(firstAckMs <= hitMs && hitMs <= row.totalMs)
+      assert.ok(previousSampleMs < hitMs && hitMs - previousSampleMs <= maxGapMs)
+    }
+  }
+})
+
 test('multiline examples and individual command samples match the public grammar', () => {
   const docs = ['README.md', ...JSON.parse(read('package.json')).files.filter(f => f.startsWith('docs/') && f.endsWith('.md'))]
   const covered = new Set()

@@ -1,0 +1,420 @@
+{
+  "route": {
+    "provider": "deepseek-official",
+    "model": "deepseek-flash",
+    "reasoningEffort": "off",
+    "repetitions": 1,
+    "suite": "long",
+    "tasks": [
+      "game2048"
+    ],
+    "timeout": 180000,
+    "natural": true,
+    "recording": "board-only"
+  },
+  "all": {
+    "builtin": {
+      "trials": 1,
+      "successes": 1,
+      "verified": 1,
+      "falseDone": 0,
+      "mistakes": 0,
+      "firstMs": {
+        "n": 1,
+        "median": 3809,
+        "p90": 3809
+      },
+      "totalMs": {
+        "n": 1,
+        "median": 43068,
+        "p90": 43068
+      },
+      "tools": {
+        "n": 1,
+        "median": 18,
+        "p90": 18
+      },
+      "models": {
+        "n": 1,
+        "median": 20,
+        "p90": 20
+      },
+      "ops": {},
+      "plans": {
+        "n": 1,
+        "median": 0,
+        "p90": 0
+      }
+    },
+    "flow": {
+      "trials": 1,
+      "successes": 1,
+      "verified": 1,
+      "falseDone": 0,
+      "mistakes": 0,
+      "firstMs": {
+        "n": 1,
+        "median": 3260,
+        "p90": 3260
+      },
+      "totalMs": {
+        "n": 1,
+        "median": 14920,
+        "p90": 14920
+      },
+      "tools": {
+        "n": 1,
+        "median": 7,
+        "p90": 7
+      },
+      "models": {
+        "n": 1,
+        "median": 9,
+        "p90": 9
+      },
+      "ops": {
+        "observe": 4,
+        "act": 3
+      },
+      "plans": {
+        "n": 1,
+        "median": 0,
+        "p90": 0
+      },
+      "actionModes": {
+        "background": 3
+      }
+    }
+  },
+  "pairedSuccess": {
+    "builtin": {
+      "trials": 1,
+      "successes": 1,
+      "verified": 1,
+      "falseDone": 0,
+      "mistakes": 0,
+      "firstMs": {
+        "n": 1,
+        "median": 3809,
+        "p90": 3809
+      },
+      "totalMs": {
+        "n": 1,
+        "median": 43068,
+        "p90": 43068
+      },
+      "tools": {
+        "n": 1,
+        "median": 18,
+        "p90": 18
+      },
+      "models": {
+        "n": 1,
+        "median": 20,
+        "p90": 20
+      },
+      "ops": {},
+      "plans": {
+        "n": 1,
+        "median": 0,
+        "p90": 0
+      }
+    },
+    "flow": {
+      "trials": 1,
+      "successes": 1,
+      "verified": 1,
+      "falseDone": 0,
+      "mistakes": 0,
+      "firstMs": {
+        "n": 1,
+        "median": 3260,
+        "p90": 3260
+      },
+      "totalMs": {
+        "n": 1,
+        "median": 14920,
+        "p90": 14920
+      },
+      "tools": {
+        "n": 1,
+        "median": 7,
+        "p90": 7
+      },
+      "models": {
+        "n": 1,
+        "median": 9,
+        "p90": 9
+      },
+      "ops": {
+        "observe": 4,
+        "act": 3
+      },
+      "plans": {
+        "n": 1,
+        "median": 0,
+        "p90": 0
+      },
+      "actionModes": {
+        "background": 3
+      }
+    }
+  },
+  "byTask": {
+    "game2048": {
+      "builtin": {
+        "trials": 1,
+        "successes": 1,
+        "verified": 1,
+        "falseDone": 0,
+        "mistakes": 0,
+        "firstMs": {
+          "n": 1,
+          "median": 3809,
+          "p90": 3809
+        },
+        "totalMs": {
+          "n": 1,
+          "median": 43068,
+          "p90": 43068
+        },
+        "tools": {
+          "n": 1,
+          "median": 18,
+          "p90": 18
+        },
+        "models": {
+          "n": 1,
+          "median": 20,
+          "p90": 20
+        },
+        "ops": {},
+        "plans": {
+          "n": 1,
+          "median": 0,
+          "p90": 0
+        }
+      },
+      "flow": {
+        "trials": 1,
+        "successes": 1,
+        "verified": 1,
+        "falseDone": 0,
+        "mistakes": 0,
+        "firstMs": {
+          "n": 1,
+          "median": 3260,
+          "p90": 3260
+        },
+        "totalMs": {
+          "n": 1,
+          "median": 14920,
+          "p90": 14920
+        },
+        "tools": {
+          "n": 1,
+          "median": 7,
+          "p90": 7
+        },
+        "models": {
+          "n": 1,
+          "median": 9,
+          "p90": 9
+        },
+        "ops": {
+          "observe": 4,
+          "act": 3
+        },
+        "plans": {
+          "n": 1,
+          "median": 0,
+          "p90": 0
+        },
+        "actionModes": {
+          "background": 3
+        }
+      }
+    }
+  },
+  "rows": [
+    {
+      "group": "builtin",
+      "task": "game2048",
+      "pair": 1,
+      "firstMs": 3809,
+      "totalMs": 43068,
+      "inputs": [
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey"
+      ],
+      "reads": 33,
+      "tools": [
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code"
+      ],
+      "ops": [],
+      "models": 20,
+      "plans": 0,
+      "errors": [
+        "CODE_RUN_FAILED"
+      ],
+      "end": "completed",
+      "claimed": true,
+      "verified": true,
+      "evidence": {
+        "correct": true,
+        "score": 124,
+        "best": 124,
+        "achieved": 124,
+        "tiles": 10,
+        "over": false,
+        "url": "https://2048game.com/"
+      },
+      "correct": true,
+      "attempts": 1,
+      "mistakes": 0,
+      "adherent": true,
+      "success": true,
+      "score": 124,
+      "startScore": 0,
+      "recording": {
+        "hitMs": 36956,
+        "previousSampleMs": 36890,
+        "firstAckMs": 6166,
+        "maxGapMs": 925,
+        "samples": 639,
+        "keys": 28
+      }
+    },
+    {
+      "group": "flow",
+      "task": "game2048",
+      "pair": 1,
+      "firstMs": 3260,
+      "totalMs": 14920,
+      "inputs": [
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey"
+      ],
+      "reads": 35,
+      "tools": [
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow"
+      ],
+      "ops": [
+        "observe",
+        "act",
+        "observe",
+        "act",
+        "observe",
+        "act",
+        "observe"
+      ],
+      "models": 9,
+      "plans": 0,
+      "errors": [],
+      "end": "completed",
+      "claimed": true,
+      "verified": true,
+      "actionModes": [
+        "background",
+        "background",
+        "background"
+      ],
+      "evidence": {
+        "correct": true,
+        "score": 112,
+        "best": 112,
+        "achieved": 112,
+        "tiles": 9,
+        "over": false,
+        "url": "https://2048game.com/"
+      },
+      "correct": true,
+      "attempts": 1,
+      "mistakes": 0,
+      "adherent": true,
+      "success": true,
+      "score": 112,
+      "startScore": 0,
+      "recording": {
+        "hitMs": 11939,
+        "previousSampleMs": 11872,
+        "firstAckMs": 3302,
+        "maxGapMs": 816,
+        "samples": 219,
+        "keys": 24
+      }
+    }
+  ]
+}
