@@ -29,6 +29,19 @@ test('published benchmark reports recompute from every recorded trial', () => {
       assert.equal(row.success, score(row, row).success)
       assert.equal(row.firstMs === null, row.inputs.length === 0)
       assert.ok(row.firstMs <= row.totalMs)
+      if (row.interaction) {
+        const { inputMs, saves } = row.interaction
+        assert.equal(inputMs.length, row.inputs.length)
+        assert.equal(inputMs[0] ?? null, row.firstMs)
+        assert.ok(inputMs.every((ms, i) => ms >= (inputMs[i - 1] ?? 0) && ms <= row.totalMs))
+        assert.equal(saves.destination + saves.browser, row.attempts)
+        assert.equal(row.completed, row.parts.report + row.parts.bookmarks)
+        if (row.success) {
+          assert.equal(saves.destination, 1)
+          assert.equal(row.completed, row.required)
+          assert.ok(row.sourceIntact && row.preserved)
+        }
+      }
     }
     const log = ['ROUTE ' + JSON.stringify(data.route), ...data.rows.map(row => 'TRIAL ' + JSON.stringify(row))]
     assert.deepEqual(report(log.join('\n')), data)
