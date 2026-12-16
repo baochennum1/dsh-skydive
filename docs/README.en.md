@@ -14,7 +14,9 @@ The diagram follows one of four bookmarks. Each tick is a recorded input from th
 
 Install the [latest npm release](https://www.npmjs.com/package/dsh-skydive) in the profile you use. Desktop and Web manage plugins independently.
 
-**Desktop** — Launch DeepSeek Harness once, then quit it completely before installing.
+**Desktop** — On the Plugins page, open the menu next to Add plugin. Choose the third-party option, enter `dsh-skydive`, install it and enable it.
+
+To install from the terminal instead, launch Desktop once and quit it completely before running this command.
 
 ```sh
 dsh plugin --profile desktop add dsh-skydive
@@ -26,7 +28,7 @@ dsh plugin --profile desktop add dsh-skydive
 dsh plugin --profile web add dsh-skydive
 ```
 
-Restart the selected app. Enable computer use on the plugins page and check macOS Accessibility access for DSH. With a model configured, open a new chat and check the connection.
+After a CLI install, restart the selected app. Check that both SkyDive and computer use are enabled on the Plugins page and that DSH has macOS Accessibility access. With a model configured, open a new chat and check the connection.
 
 > Call status with cua_flow. Report the current transport and desktop lock state. Do not open an app or send input.
 
