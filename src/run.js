@@ -345,7 +345,7 @@ export async function run(args, driver, signal, stats = metrics()) {
       surface.dirty = true
       acted = true
       trace.push({ op: step.op, ms: Math.round((now() - sent) * 100) / 100 })
-      if (cellClick && grid(await surface.read())?.activeCell !== item.name) return result('selection-mismatch')
+      if (cellClick && !satisfies(await surface.read(), 'activeCell=' + item.name)) return result('selection-mismatch')
       if (closing) {
         const matches = view => dialogClosed(view, closing.name, closing.receipt, dialog.menu)
         if (!await surface.poll({ matches, timeout })) return result('unverified')

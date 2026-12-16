@@ -337,9 +337,9 @@ test('a truncated tree is reread once with a larger bound before exact-title wor
 })
 
 const sheet = (address, filler = '') => [
-  '- AXTable "Sheet Sample"',
-  '  - [8] AXTextField valueWritable=true "C4" value=""',
-  '  - [9] AXTextField valueWritable=true "D5" = "activeCell=C4"',
+  '- AXTable focused "Sheet Sample"',
+  '  - [8] AXTextField' + (address === 'C4' ? ' focused' : '') + ' valueWritable=true "C4" value=""',
+  '  - [9] AXTextField' + (address === 'D5' ? ' focused' : '') + ' valueWritable=true "D5" = "activeCell=C4"',
   filler,
   '- AXGroup expanded=false "Name Box"',
   '  - [12] AXComboBox expanded=false valueWritable=true selectionWritable=true "' + address + '" = "' + address + '" selection=[0,0]',
@@ -351,6 +351,7 @@ test('the Calc address survives tree compaction but is omitted from filtered obs
   const result = await execute(d, { op: 'observe' })
   assert.ok(result.incomplete && !result.tree.includes('Name Box'))
   assert.equal(result.activeCell, 'D5')
+  assert.equal(result.gridFocused, true)
   assert.equal((await execute(d, { op: 'observe', query: 'C4' })).activeCell, undefined)
 })
 
@@ -368,6 +369,8 @@ test('a cell click landing on the wrong address interrupts a burst before typing
 
 test('address checks reject unrelated cell text, duplicate name boxes, ranges and missing evidence', async () => {
   for (const tree of [sheet('D5'), sheet('C4') + '\n' + sheet('C4'), sheet('C4:D5'), sheet('C4').split('Name Box')[0],
+    sheet('C4').replace('AXTable focused', 'AXTable'), sheet('C4').replace('AXTextField focused', 'AXTextField'),
+    sheet('C4').replace('AXTextField focused', 'AXTextField').replace('[9] AXTextField', '[9] AXTextField focused'),
     sheet('C4').replace('= "C4"', '= "D5"'), sheet('C4') + '\n- [44] AXSecureTextField focused']) {
     const d = fixture()
     d.tree = tree

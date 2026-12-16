@@ -57,6 +57,9 @@ function repeatedTabTitle(tree) {
 }
 
 function feedback(result) {
+  if (result.gridFocused === false && ['observed', 'dispatched', 'selection-mismatch', 'expectation-failed'].includes(result.status)) {
+    return '名称框仍显示地址，但未确认表格和目标单元格同时获得焦点。暂停输入，请用户聚焦工作表后再读取选区。不要重复按键、切换应用或启用系统输入。'
+  }
   if (result.status === 'selection-mismatch') {
     return 'Cell click did not confirm the target. Stopped before subsequent input. Check activeCell and navigate with arrow keys. Never type into an unconfirmed cell.'
   }

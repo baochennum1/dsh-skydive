@@ -59,7 +59,13 @@ export function grid(view) {
   if (boxes.length !== 1 || view.incomplete) return {}
   const next = view.tree.slice(boxes[0].index + boxes[0][0].length + 1)
   const activeCell = address.exec(next)?.[1]
-  return activeCell ? { activeCell } : {}
+  if (!activeCell) return {}
+  // The name box can keep displaying a stale address when the window is
+  // inactive. Confirm the grid and its actual keyboard target independently.
+  const focused = [...view.tree.matchAll(/^[ \t]*- \[[\w.:-]+\] AXTextField focused\b[^"\n]*"([A-Z]{1,3}[1-9]\d{0,6})"/gm)]
+  const gridFocused = /^[ \t]*- (?:\[[\w.:-]+\] )?AXTable focused\b/m.test(view.tree) &&
+    focused.length === 1 && focused[0][1] === activeCell
+  return { activeCell, gridFocused }
 }
 
 export function publicFrame(view, query, prior) {
@@ -88,7 +94,8 @@ export function publicFrame(view, query, prior) {
 export function satisfies(view, assertion) {
   if (/^activeCell\s*=/i.test(assertion)) {
     const cell = /^activeCell\s*=\s*([A-Z]{1,3}[1-9]\d{0,6})$/i.exec(assertion)?.[1]
-    return !!cell && grid(view)?.activeCell === cell.toUpperCase()
+    const selection = grid(view)
+    return !!(cell && selection?.gridFocused && selection.activeCell === cell.toUpperCase())
   }
   return checkboxMatches(view, assertion) ?? contains(view.tree, assertion)
 }

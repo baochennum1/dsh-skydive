@@ -440,3 +440,14 @@ test('duplicate tab guidance distinguishes the tab from its close button without
   assert.doesNotMatch(feedback('Other'), /AXTabButton/)
   assert.doesNotMatch(feedback('Untrusted', 'preview'), /AXTabButton/)
 })
+
+test('spreadsheet guidance distinguishes an address from confirmed keyboard focus', () => {
+  const { tool } = harness()
+  const hint = (gridFocused, status = 'observed') => JSON.parse(tool.output.render({}, {
+    status, tree: '', activeCell: 'B2', gridFocused,
+  })[0].text).guidance
+  assert.match(hint(true), /expect activeCell=/)
+  assert.match(hint(false), /暂停输入/)
+  assert.match(hint(false, 'selection-mismatch'), /暂停输入/)
+  assert.doesNotMatch(hint(false, 'preview'), /activeCell/)
+})
