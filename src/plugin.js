@@ -4,7 +4,7 @@ import { grammar } from './commands.js'
 import { Snapshot } from './snapshot.js'
 import { createDriver } from './dsh.js'
 import { metrics, report, validate } from './run.js'
-import { tableSchema } from './table.js'
+import { checkRename, parseTable, renameIndex, tableSchema } from './table.js'
 import { dialogHint } from './dialog.js'
 
 export const name = 'dsh-skydive'
@@ -101,7 +101,12 @@ export function apply(ctx, config = {}) {
   const snapshots = new WeakMap()
   const guards = new WeakMap()
   const dialogs = new WeakMap()
-  ctx.on('agent/turn-stopping', ({ agent }) => { guards.delete(agent); dialogs.delete(agent) })
+  const renames = new WeakMap()
+  ctx.on('agent/turn-stopping', ({ agent }) => {
+    guards.delete(agent)
+    dialogs.delete(agent)
+    renames.delete(agent)
+  })
   const history = new WeakMap()
   const shutdown = new AbortController()
   const cancel = agent => active.get(agent)?.controller.abort(new Error('Computer use stopped'))
@@ -132,7 +137,8 @@ export function apply(ctx, config = {}) {
         const { windowId, ...rest } = args
         args = rest
       }
-      args = compile(args)
+      const request = args
+      args = compile(request)
       const panel = voice && operation === 'voice'
       if (!panel) validate(args)
       if (exec.parent && ctx.tools.get('run_code', agent)) {
@@ -141,6 +147,7 @@ export function apply(ctx, config = {}) {
         return { status: 'ptc', instruction: 'Initialize once in run_code, then call await flow(args). No input was dispatched.',
           code: 'var { connectFlow } = await import(' + url + '); var flow = connectFlow(() => tools)' }
       }
+      if (exec.toolStep) checkRename(renames.get(agent), request)
       if (args.op === 'history') return { runs: history.get(agent) ?? [] }
       if (args.op === 'stop') {
         const stopping = active.has(agent)
@@ -170,6 +177,11 @@ export function apply(ctx, config = {}) {
           : driver.execute(args, signal, stats)
         const result = await entry.promise
         status = result.status ?? 'ok'
+        if (exec.toolStep && args.op === 'observe' && (result.table || result.columns)) {
+          const index = renameIndex(result.table ?? parseTable(result.paragraphs))
+          if (index) renames.set(agent, index)
+          else renames.delete(agent)
+        }
         if (exec.toolStep && args.op === 'act') {
           const hint = dialogHint(previous, args, result)
           if (hint?.show) return { batchExample: hint.show, ...result }

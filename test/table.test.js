@@ -72,3 +72,17 @@ test('both office datasets independently reconcile against every generated ledge
     assert.ok(selected.rows.every(r => list.destination.expected.some(b => b.name === r[3] && b.url === r[4])))
   }
 })
+
+test('rename checks depend on unambiguous headers, exact values and a live batch', async () => {
+  const { checkRename, renameIndex } = await import('../src/table.js')
+  const rows = [['A', 'A2'], ['B', 'B2']]
+  const key = renameIndex({ columns: ['原名称', '新名称'], rows })
+  const change = { op: 'apply', mode: 'background', items: [{ menu: 'B', fields: [['Name', 'A2']], until: 'A2' }] }
+  assert.throws(() => checkRename(key, change), /Row mismatch/)
+  for (const patch of [{ mode: 'preview' }, { frame: 'observed' }, { items: [{ ...change.items[0], menu: 'A' }] },
+    { items: [{ ...change.items[0], until: 'Success' }] }, { items: [{ ...change.items[0], menu: 'Absent' }] }]) {
+    assert.doesNotThrow(() => checkRename(key, { ...change, ...patch }))
+  }
+  for (const columns of [['Old', 'SKU'], ['Old', 'Old name', 'New']]) assert.equal(renameIndex({ columns, rows }), undefined)
+  assert.equal(renameIndex({ columns: ['Old', 'New'], rows: [...rows, ['C', 'B2']] }), undefined)
+})

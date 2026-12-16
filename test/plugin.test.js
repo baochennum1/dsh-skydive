@@ -381,3 +381,23 @@ test('agent receives only a syntax example after a single observed edit and canc
   }
   assert.equal(h.d.calls.filter(c => c.method === 'click').length, 6)
 })
+
+test('mixed source rows stop a whole batch before opening the target window', async () => {
+  const h = harness()
+  const { extendedCase } = await import('../bench/office/extended.js')
+  const { source } = extendedCase('handover', 0)
+  h.d.tree = source.original.map((line, i) => '- [' + i + '] AXTextArea valueWritable=true = "' + line +
+    '" selection=unavailable').join('\n')
+  const observed = await h.call({ op: 'observe', app: 'Source' })
+  assert.ok(observed.columns.includes('Old'))
+  const change = { op: 'apply', app: 'Browser', mode: 'background', path: ['Edit'], submit: 'Save', items: [
+    { menu: 'Delta 124', fields: [['Name', 'Release 409']], until: 'Release 409' },
+    { menu: 'Atlas 121', fields: [['Name', 'Release 403'], ['URL', 'https://example.invalid/live/945']], until: 'Release 403' },
+  ] }
+  const calls = h.d.calls.length
+  await assert.rejects(h.call(change), /Row mismatch in item 2. No input sent/)
+  assert.equal(h.d.calls.length, calls)
+  h.listeners['agent/turn-stopping']({ agent: h.agent })
+  await assert.rejects(h.call(change), /exact visible row/)
+  assert.ok(h.d.calls.length > calls)
+})

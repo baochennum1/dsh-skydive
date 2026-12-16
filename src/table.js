@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 // Read-only relational operations on a complete, small, delimited AX document.
 // No code execution, fuzzy column matches or floating point money calculations.
 const tuple = (description, n) => ({ type: 'array', items: { type: 'string' }, minItems: n, maxItems: n, description })
@@ -42,6 +44,42 @@ export function parseTable(paragraphs) {
     candidates.push({ columns, rows })
   }
   if (candidates.length === 1) return candidates[0]
+}
+
+// Only use clear before/after headings and one-to-one, exact matches. A
+// source can veto a suspicious transfer, but must never pick the target.
+const digest = value => createHash('sha256').update(value).digest('hex')
+export function renameIndex(table) {
+  if (!table?.rows.length) return
+  const headings = table.columns.map(s => s.toLowerCase().replace(/[ _-]/g, ''))
+  const unique = pattern => {
+    const keys = headings.flatMap((heading, i) => pattern.test(heading) ? [i] : [])
+    return keys.length === 1 ? keys[0] : -1
+  }
+  const old = unique(/^(old|original|previous)(name|title)?$|^(旧|原)(名|名称|标题)$/)
+  const next = unique(/^new(name|title)?$|^新(名|名称|标题)$/)
+  if (old < 0 || next < 0) return
+  const names = new Set(), mapping = new Map()
+  for (const row of table.rows) {
+    const from = digest(row[old]), to = digest(row[next])
+    if (names.has(from) || mapping.has(to)) return
+    names.add(from)
+    mapping.set(to, from)
+  }
+  return { names, mapping }
+}
+
+export function checkRename(index, request) {
+  if (!index || request.op !== 'apply' || request.mode !== 'background' ||
+      request.frame || request.read || !request.items) return
+  for (const [i, item] of request.items.entries()) {
+    const expected = index.mapping.get(digest(item.until.trim()))
+    if (!expected || !item.fields.some(([, value]) => value === item.until)) continue
+    const requested = digest(item.menu.trim())
+    if (index.names.has(requested) && requested !== expected) {
+      throw new Error('Row mismatch in item ' + (i + 1) + '. No input sent. The old and new names belong to different rows of the observed table. Check the original request and source before proceeding.')
+    }
+  }
 }
 
 const decimal = /^-?\d{1,20}(?:\.\d{1,6})?$/
