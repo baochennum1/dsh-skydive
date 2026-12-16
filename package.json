@@ -1,6 +1,6 @@
 {
   "name": "dsh-skydive",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Speed up computer use in DeepSeek Harness by streaming commands and batching actions in an authorized window.",
   "type": "module",
   "repository": {
