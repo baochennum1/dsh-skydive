@@ -68,3 +68,15 @@ test('the npm archive contains the DSH bundle and self-contained user guides', t
     if (file.endsWith('.md')) checkLinks(file, packed)
   }
 })
+
+test('the handover replay uses the input timestamps of the first successful sample', async () => {
+  const { handover } = await import('../bench/office/handover.js')
+  const { rows } = JSON.parse(read('bench/office/extended-natural-result.json'))
+  const sample = rows.find(r => r.group === 'flow' && r.task === 'handover' && r.pair === 1)
+  for (const lang of ['zh', 'en']) {
+    const svg = read('docs/assets/handover.' + lang + '.svg')
+    assert.equal(svg, handover(lang), 'Regenerate with node bench/office/handover.js')
+    assert.equal(svg.match(/269v16/g).length, sample.inputs.length)
+    assert.ok(svg.includes((sample.totalMs / 1000).toFixed(2) + ' s'))
+  }
+})
