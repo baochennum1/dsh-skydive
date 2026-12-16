@@ -1,7 +1,7 @@
 {
   "name": "dsh-skydive",
   "version": "0.2.0",
-  "description": "Window-scoped streaming computer use for DeepSeek Harness",
+  "description": "Speed up computer use in DeepSeek Harness by streaming commands and batching actions in an authorized window.",
   "type": "module",
   "repository": {
     "type": "git",
