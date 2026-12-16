@@ -29,6 +29,10 @@ cat > "$dir/Info.plist" <<'PLIST'
 <key>LSUIElement</key><true/>
 </dict></plist>
 PLIST
+if [[ "${FLOW_SUITE:-}" == interaction ]]; then
+  export FLOW_FIXTURE_ID="local.dsh.flow.desk.$(node -p "require('node:crypto').randomBytes(16).toString('hex')")"
+  plutil -replace CFBundleIdentifier -string "$FLOW_FIXTURE_ID" "$dir/Info.plist"
+fi
 codesign --force --sign - "$work/FlowDesk.app"
 "$cli" plugin --profile headless add "${FLOW_PACKAGE:-$root}"
 cat > "$work/test.yml" <<EOF2

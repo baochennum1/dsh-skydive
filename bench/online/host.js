@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { trial, suites, prompt } from './cases.js'
 import { measure } from './measure.js'
 import { score } from './report.js'
+import { groupOrder, interactionPrompt, registerElements, tasks as deskTasks, tools as deskTools } from './interaction.js'
 
 export const name = 'online-bench'
 export const inject = ['agents', 'tools', 'llm', 'agentDefaultModel']
@@ -23,10 +24,12 @@ export function apply(ctx) {
   const route = ctx.agentDefaultModel.currentSelection()
   assert.equal(route.provider, 'deepseek-official')
   const suite = process.env.FLOW_SUITE ?? 'stream'
-  assert.ok(['stream', 'mixed', 'release'].includes(suite))
+  const interaction = suite === 'interaction'
+  assert.ok(interaction || ['stream', 'mixed', 'release'].includes(suite))
   const repetitions = Number(process.env.FLOW_TRIALS ?? 3)
   assert.ok(Number.isInteger(repetitions) && repetitions >= 1 && repetitions <= 5)
   let current
+  if (interaction) registerElements(ctx, work, () => current)
 
   ctx.on('user-questions/request', async (req, next) => {
     if (!current || current.agent !== req.agent || req.questions.length !== 1) return next()
@@ -41,6 +44,11 @@ export function apply(ctx) {
   ctx.tools.guard(exec => {
     if (!current || exec.agent !== current.agent) return 'Outside trial'
     const args = exec.arguments
+    if (interaction && current.row.group === 'elements') {
+      return exec.name === deskTools.elements ? undefined : 'Only the assigned element tool is available'
+    }
+    if (interaction && current.row.group === 'flow' && exec.name === 'cua_run_code' &&
+        current.row.tools.at(-1) !== 'cua_flow') return 'Use the assigned tool'
     if (exec.name === 'cua') {
       if (!allowed.has(args.method) || args.params.useSystemInput ||
           (args.method === 'getApp' && args.params.selector !== app)) return 'Use only the provided test app and AX methods'
@@ -72,7 +80,9 @@ export function apply(ctx) {
     assert.equal(read().events, 0)
     const owner = await ctx.agents.create({ sessionId: randomUUID(), meta: { cwd: process.cwd() },
       agentOptions: { ...route, reasoningEffort: 'off', maxTokens: 2048 },
-      setup(scope) { scope.tools.restrict({ allow: group === 'flow' ? ['cua_flow'] : [] }) },
+      setup(scope) {
+        scope.tools.restrict({ allow: group === 'builtin' ? [] : [deskTools[group]] })
+      },
     })
     const agent = owner.agent
     const row = { group, task: spec.task, pair, firstMs: null, totalMs: null, inputs: [], reads: 0,
@@ -82,16 +92,28 @@ export function apply(ctx) {
       const tools = ctx.tools.getAll(agent).map(t => t.name)
       assert.ok(tools.includes('cua_run_code'), tools.join(','))
       const message = { role: 'user', id: randomUUID(), source: { kind: 'user' },
-        content: [{ type: 'text', text: prompt(spec, app, group) }] }
+        content: [{ type: 'text', text: interaction ? interactionPrompt(spec, app, group) : prompt(spec, app, group) }] }
       current = { agent, receipt: spec.until, start: now(), row }
+      const submitted = Date.now()
       agent.followup(message)
       await agent.whenIdle()
       row.totalMs = Math.round(now() - current.start)
       await delay(75)
       const state = read()
       assert.equal(state.nonce, nonce)
-      Object.assign(row, score(row, state))
-      console.log('TRIAL ' + JSON.stringify(row))
+      if (interaction) {
+        const ok = row.tools.length > 0 && row.tools.every(t => t === deskTools[group])
+        const elapsed = at => at === undefined ? null : at - submitted
+        const result = { group, task: spec.task, pair, firstChangeMs: elapsed(state.firstChange),
+          receiptMs: elapsed(state.firstSuccess), totalMs: row.totalMs, tools: row.tools.length,
+          models: row.models, events: state.events, attempts: state.attempts, mistakes: state.mistakes,
+          errors: row.errors.length, claimed: row.claimed, end: row.end, correct: state.correct,
+          success: ok && state.correct && state.attempts === 1 && !state.mistakes && row.end === 'completed' }
+        console.log('INTERACTION ' + JSON.stringify(result))
+      } else {
+        Object.assign(row, score(row, state))
+        console.log('TRIAL ' + JSON.stringify(row))
+      }
       if (row.end === 'error' && !row.models) throw new Error('Model route unavailable')
     } finally {
       clearTimeout(timer)
@@ -103,9 +125,9 @@ export function apply(ctx) {
   async function main() {
     console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions, suite }))
     for (let i = 0; i < repetitions; i++) {
-      for (const [j, task] of suites[suite].entries()) {
+      for (const [j, task] of (interaction ? deskTasks : suites[suite]).entries()) {
         const spec = trial(task, i, suite)
-        const order = (i + j) % 2 ? ['flow', 'builtin'] : ['builtin', 'flow']
+        const order = interaction ? groupOrder(i, j) : (i + j) % 2 ? ['flow', 'builtin'] : ['builtin', 'flow']
         for (const group of order) await run(group, spec, i + 1)
       }
     }

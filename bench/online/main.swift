@@ -33,6 +33,8 @@ final class Desk: NSObject {
     var success = false
     var controls: [NSButton] = []
     var last = ""
+    var firstChange: Int64?
+    var firstSuccess: Int64?
 
     func place(_ view: NSView, _ x: Int, _ y: Int, _ width: Int) {
         view.frame = NSRect(x: x, y: y, width: width, height: 30)
@@ -56,6 +58,8 @@ final class Desk: NSObject {
         window.contentView!.subviews.forEach { $0.removeFromSuperview() }
         controls = []
         events = []
+        firstChange = nil
+        firstSuccess = nil
         attempts = 0
         mistakes = 0
         success = false
@@ -146,10 +150,17 @@ final class Desk: NSObject {
         case "lookup": correct = titleField.stringValue == t.query && events.last == "Pick " + t.query + "-B"
         default: correct = ownerField.stringValue == t.reference
         }
-        let fingerprint = "\(t.nonce)-\(attempts)-\(mistakes)-\(success)-\(correct)-\(events.count)"
+        // Use the same clock for all clients, independent of tool dispatch.
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let edited = [titleField, ownerField].contains { $0.superview != nil && !$0.stringValue.isEmpty }
+        if firstChange == nil && (!events.isEmpty || edited) { firstChange = now }
+        if firstSuccess == nil && correct && success { firstSuccess = now }
+        let fingerprint = "\(t.nonce)-\(attempts)-\(mistakes)-\(success)-\(correct)-\(events.count)-\(firstChange != nil)"
         guard fingerprint != last else { return }
-        let report: [String: Any] = ["nonce": t.nonce, "correct": correct && success,
+        var report: [String: Any] = ["nonce": t.nonce, "correct": correct && success,
                                       "attempts": attempts, "mistakes": mistakes, "events": events.count]
+        if let firstChange { report["firstChange"] = firstChange }
+        if let firstSuccess { report["firstSuccess"] = firstSuccess }
         do {
             try JSONSerialization.data(withJSONObject: report).write(to: folder.appendingPathComponent("state.json"), options: .atomic)
             last = fingerprint
