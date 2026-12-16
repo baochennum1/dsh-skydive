@@ -1,0 +1,543 @@
+{
+  "route": {
+    "provider": "deepseek-official",
+    "model": "deepseek-flash",
+    "suite": "scenarios",
+    "repetitions": 2,
+    "tasks": [
+      "calc"
+    ],
+    "limits": {
+      "tools": 36,
+      "models": 60,
+      "timeout": 120000
+    },
+    "groups": [
+      "flow"
+    ],
+    "natural": true,
+    "reasoningEffort": "off",
+    "pointer": "static"
+  },
+  "all": {
+    "builtin": {
+      "trials": 0,
+      "successes": 0,
+      "verified": 0,
+      "falseDone": 0,
+      "mistakes": 0,
+      "firstMs": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      },
+      "totalMs": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      },
+      "tools": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      },
+      "models": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      },
+      "ops": {},
+      "plans": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      }
+    },
+    "flow": {
+      "trials": 2,
+      "successes": 0,
+      "verified": 0,
+      "falseDone": 0,
+      "mistakes": 0,
+      "firstMs": {
+        "n": 2,
+        "median": 3001,
+        "p90": 3344
+      },
+      "totalMs": {
+        "n": 2,
+        "median": 41388,
+        "p90": 47723
+      },
+      "tools": {
+        "n": 2,
+        "median": 30,
+        "p90": 35
+      },
+      "models": {
+        "n": 2,
+        "median": 33.5,
+        "p90": 39
+      },
+      "ops": {
+        "observe": 13,
+        "act": 42,
+        "task": 3,
+        "windows": 2
+      },
+      "plans": {
+        "n": 2,
+        "median": 1.5,
+        "p90": 2
+      },
+      "actionModes": {
+        "background": 45
+      }
+    }
+  },
+  "pairedSuccess": {
+    "builtin": {
+      "trials": 0,
+      "successes": 0,
+      "verified": 0,
+      "falseDone": 0,
+      "mistakes": 0,
+      "firstMs": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      },
+      "totalMs": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      },
+      "tools": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      },
+      "models": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      }
+    },
+    "flow": {
+      "trials": 0,
+      "successes": 0,
+      "verified": 0,
+      "falseDone": 0,
+      "mistakes": 0,
+      "firstMs": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      },
+      "totalMs": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      },
+      "tools": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      },
+      "models": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      }
+    }
+  },
+  "byTask": {
+    "calc": {
+      "builtin": {
+        "trials": 0,
+        "successes": 0,
+        "verified": 0,
+        "falseDone": 0,
+        "mistakes": 0,
+        "firstMs": {
+          "n": 0,
+          "median": null,
+          "p90": null
+        },
+        "totalMs": {
+          "n": 0,
+          "median": null,
+          "p90": null
+        },
+        "tools": {
+          "n": 0,
+          "median": null,
+          "p90": null
+        },
+        "models": {
+          "n": 0,
+          "median": null,
+          "p90": null
+        },
+        "ops": {},
+        "plans": {
+          "n": 0,
+          "median": null,
+          "p90": null
+        }
+      },
+      "flow": {
+        "trials": 2,
+        "successes": 0,
+        "verified": 0,
+        "falseDone": 0,
+        "mistakes": 0,
+        "firstMs": {
+          "n": 2,
+          "median": 3001,
+          "p90": 3344
+        },
+        "totalMs": {
+          "n": 2,
+          "median": 41388,
+          "p90": 47723
+        },
+        "tools": {
+          "n": 2,
+          "median": 30,
+          "p90": 35
+        },
+        "models": {
+          "n": 2,
+          "median": 33.5,
+          "p90": 39
+        },
+        "ops": {
+          "observe": 13,
+          "act": 42,
+          "task": 3,
+          "windows": 2
+        },
+        "plans": {
+          "n": 2,
+          "median": 1.5,
+          "p90": 2
+        },
+        "actionModes": {
+          "background": 45
+        }
+      }
+    }
+  },
+  "rows": [
+    {
+      "group": "flow",
+      "task": "calc",
+      "pair": 1,
+      "firstMs": 2658,
+      "firstReceiptMs": 2687,
+      "totalMs": 47723,
+      "inputs": [
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "click",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "invoke",
+        "pressKey",
+        "pressKey",
+        "click",
+        "typeText",
+        "pressKey",
+        "invoke",
+        "click",
+        "click",
+        "pressKey",
+        "setValue",
+        "click",
+        "typeText",
+        "pressKey",
+        "pressKey"
+      ],
+      "reads": 94,
+      "approvals": 7,
+      "tools": [
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow"
+      ],
+      "ops": [
+        "observe",
+        "act",
+        "act",
+        "observe",
+        "observe",
+        "act",
+        "act",
+        "task",
+        "act",
+        "act",
+        "act",
+        "act",
+        "act",
+        "act",
+        "act",
+        "act",
+        "act",
+        "act",
+        "observe",
+        "task",
+        "windows",
+        "observe",
+        "act",
+        "act",
+        "windows",
+        "act",
+        "act",
+        "observe",
+        "act",
+        "act",
+        "act",
+        "act",
+        "observe",
+        "act",
+        "act"
+      ],
+      "models": 39,
+      "plans": 2,
+      "errors": [
+        "TOOL_ERROR",
+        "TOOL_ERROR",
+        "TOOL_ERROR",
+        "TOOL_ERROR",
+        "TOOL_ERROR",
+        "TOOL_ERROR",
+        "TOOL_ERROR",
+        "TOOL_ERROR",
+        "TOOL_ERROR",
+        "TOOL_ERROR",
+        "TOOL_ERROR"
+      ],
+      "end": "completed",
+      "claimed": false,
+      "verified": false,
+      "actionModes": [
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background"
+      ],
+      "evidence": {
+        "correct": false,
+        "completed": 0,
+        "required": 4,
+        "preserved": true
+      },
+      "correct": false,
+      "attempts": 1,
+      "mistakes": 0,
+      "adherent": true,
+      "success": false
+    },
+    {
+      "group": "flow",
+      "task": "calc",
+      "pair": 2,
+      "firstMs": 3344,
+      "firstReceiptMs": 3393,
+      "totalMs": 35053,
+      "inputs": [
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "pressKey",
+        "click",
+        "click",
+        "click",
+        "typeText",
+        "pressKey",
+        "pressKey",
+        "click",
+        "pressKey",
+        "setValue",
+        "typeText",
+        "pressKey",
+        "click",
+        "pressKey",
+        "pressKey"
+      ],
+      "reads": 81,
+      "approvals": 11,
+      "tools": [
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow"
+      ],
+      "ops": [
+        "observe",
+        "act",
+        "act",
+        "act",
+        "act",
+        "act",
+        "act",
+        "task",
+        "observe",
+        "observe",
+        "observe",
+        "act",
+        "act",
+        "act",
+        "act",
+        "act",
+        "observe",
+        "act",
+        "act",
+        "act",
+        "observe",
+        "act",
+        "act",
+        "act",
+        "act"
+      ],
+      "models": 28,
+      "plans": 1,
+      "errors": [
+        "TOOL_ERROR",
+        "TOOL_ERROR",
+        "TOOL_ERROR",
+        "TOOL_ERROR",
+        "TOOL_ERROR",
+        "TOOL_ERROR",
+        "TOOL_ERROR",
+        "TOOL_ERROR",
+        "TOOL_ERROR"
+      ],
+      "end": "completed",
+      "claimed": false,
+      "verified": false,
+      "actionModes": [
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background"
+      ],
+      "evidence": {
+        "correct": false,
+        "completed": 0,
+        "required": 4,
+        "preserved": true
+      },
+      "correct": false,
+      "attempts": 1,
+      "mistakes": 0,
+      "adherent": true,
+      "success": false
+    }
+  ]
+}
