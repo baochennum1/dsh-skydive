@@ -38,3 +38,11 @@ export function replaceLines(view, changes) {
   if (text.length > 4096) throw new Error('Replacement exceeds the selection limit')
   return { text, verify: next => lines(next, false)?.join('\n') === text }
 }
+
+// Keep paragraph boundaries explicit in the model's observation. Never expose
+// content from outside a filtered, redacted or truncated public tree.
+export function visibleParagraphs(frame) {
+  if (!frame.tree || frame.incomplete || !frame.tree.includes('AXTextArea')) return
+  const values = lines(frame, false)
+  if (values?.length >= 2 && values.length <= 64) return values
+}

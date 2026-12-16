@@ -256,3 +256,31 @@ test('observe results steer multi-step work toward task without changing the obs
   const [doneBlock] = h.tool.output.render({}, dispatched)
   assert.match(JSON.parse(doneBlock.text).guidance, /finish now/)
 })
+
+test('instruction scope and explicit preview feedback preserve the no-input default', async () => {
+  const { tool, call, d } = harness()
+  assert.equal(tool.guidance.order, 'TOOL_COMPUTER_USE')
+  const result = await call({ op: 'act', app: 'Fixture', plan: 'find Increment' })
+  const [block] = tool.output.render({}, result)
+  assert.match(JSON.parse(block.text).guidance, /No input was sent/)
+  assert.equal(d.calls.filter(c => c.method === 'invoke').length, 0)
+})
+
+test('model sees separate visible paragraphs and a post-save read, never a disk claim or hidden lines', async () => {
+  const { tool, call, d } = harness()
+  const paragraphs = ['Header', 'Account number 2', 'Budget 50']
+  d.tree = paragraphs.map((line, i) => '- [' + i + '] AXTextArea valueWritable=true = "' + line +
+    '" selection=unavailable').join('\n')
+  const args = { app: 'Fixture', op: 'observe' }
+  const observed = await call(args)
+  assert.deepEqual(observed.paragraphs, paragraphs)
+  assert.match(JSON.parse(tool.output.render({}, observed)[0].text).guidance, /replacements/)
+  const narrowed = await call({ ...args, query: 'Budget' })
+  assert.equal(narrowed.paragraphs, undefined)
+  assert.ok(!JSON.stringify(narrowed).includes('Account number'))
+  const saved = await call({ ...args, op: 'act', mode: 'background', plan: 'key cmd+s' })
+  assert.equal(saved.saveReadback, 'unchanged-after-shortcut')
+  assert.equal(saved.status, 'dispatched')
+  assert.match(JSON.parse(tool.output.render({}, saved)[0].text).guidance, /not independently proven/)
+  assert.deepEqual(saved.paragraphs, paragraphs)
+})

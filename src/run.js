@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { isEnd, limits, parsePlan, shortcut } from './commands.js'
 import { connect } from './connection.js'
 import { describe, locate, postcondition, rebind } from './controls.js'
-import { replaceLines } from './paragraphs.js'
+import { replaceLines, visibleParagraphs } from './paragraphs.js'
 import { decode } from './stream.js'
 import { formGoal } from './workflow.js'
 import { contains, publicFrame, resolve, satisfies, Surface } from './surface.js'
@@ -112,14 +112,22 @@ export async function run(args, driver, signal, stats = metrics()) {
   if (target.windows) return finish({ windows: target.windows, status: args.op === 'windows' ? 'listed' : 'select-window' })
   const { windowId } = target
   const surface = new Surface(call, target, signal, stats, args)
-  let lastButton
+  let lastButton, savedText
+  const readback = (view, prior) => {
+    const frame = publicFrame(view, args.query, prior)
+    if (args.query || view.secureFocus) return frame
+    const paragraphs = visibleParagraphs(frame)
+    if (!paragraphs) return frame
+    return { paragraphs, ...(savedText && { saveReadback:
+      savedText === paragraphs.join('\n') ? 'unchanged-after-shortcut' : 'changed-after-shortcut' }), ...frame }
+  }
   const buttonKey = (frame, name) => createHash('sha256').update(frame).update(name).digest('hex')
   const result = (status, prior) => {
     if (driver.guard && stats.dispatched && !surface.dirty && status !== 'repeat-blocked') {
       driver.guard.key = lastButton ? buttonKey(surface.view.frame, lastButton) : null
     }
     if (!surface.dirty && status !== 'stale') driver.snapshot?.put(target, surface.view)
-    return finish({ status, windowId, ...publicFrame(surface.view, args.query, prior) })
+    return finish({ status, windowId, ...readback(surface.view, prior) })
   }
   const timeout = args.timeoutMs ?? (args.op === 'watch' ? 3000 : 800)
 
@@ -165,7 +173,7 @@ export async function run(args, driver, signal, stats = metrics()) {
     seen.add(before)
     stats.rounds++
     const source = steps ?? planSteps(driver, {
-      goal: args.goal, until: args.until, observation: publicFrame(surface.view, args.query),
+      goal: args.goal, until: args.until, observation: readback(surface.view),
       previous: trace.map(t => t.op),
     }, signal, stats)
     let end, checked = false, acted = false, independent = true
@@ -261,6 +269,10 @@ export async function run(args, driver, signal, stats = metrics()) {
       const response = await call(method, params)
       stats.inputMs += now() - sent
       if (response?.dispatched !== true) throw new Error('Input was not dispatched')
+      if (method === 'pressKey' && step.key === 's' && step.mods.length === 1 && step.mods[0] === 'command' &&
+          !args.query && !surface.view.secureFocus) {
+        savedText = visibleParagraphs(surface.view)?.join('\n')
+      } else savedText = undefined
       lastButton = button ? item.name : undefined
       stats.dispatched++
       surface.dirty = true
