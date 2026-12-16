@@ -74,3 +74,21 @@ test('only the designated Writer destination can receive input, even after switc
     assert.equal(t.saves, 1)
   }
 })
+
+test('workflow trials disclose matching UI labels and no task answers to either tool', () => {
+  const apps = { source: { selector: '111' }, destination: { selector: '222' } }
+  for (const task of tasks) {
+    const spec = officeCase(task, 0)
+    for (const group of ['builtin', 'flow']) {
+      const guided = request(spec, apps, group, true)
+      const natural = request(spec, apps, group)
+      assert.ok(guided.includes(spec.goal))
+      assert.ok(!natural.includes('AXPopUpButton'))
+      assert.equal(guided.includes('AXPopUpButton'), task !== 'ledger')
+      assert.equal(guided.includes('修改(E)'), task !== 'ledger')
+      assert.equal(guided.includes('items'), task !== 'ledger' && group === 'flow')
+      assert.equal(guided.includes('getAccessibilityTree'), group === 'builtin')
+      assert.doesNotMatch(guided, /2380|R16|Release 410|actual 381|example.invalid|Atlas 121|\[52\]/)
+    }
+  }
+})

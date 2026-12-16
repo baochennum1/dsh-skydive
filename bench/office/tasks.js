@@ -88,13 +88,32 @@ export function officeCase(task, i) {
   return { ledger, rollout, audit }[task](i)
 }
 
-export function request(spec, apps, group) {
+// A separate cohort gives both arms the same UI vocabulary and tells each
+// how to batch with its assigned API. Never mix these rows with natural runs.
+export function workflowHint(task, group) {
+  const chrome = task === 'ledger' ? '' :
+    '书签列表每行的更多操作按钮是 AXPopUpButton，菜单命令是修改(E)，字段为名称、网址，按钮为保存、取消。'
+  const writer = task !== 'rollout'
+  if (group === 'builtin') return chrome +
+    '用 await cua.getApp(进程号字符串) 和 getWindows、getWindow 绑定各窗口。用 await w.getAccessibilityTree() 读取控件树。在一段程序中用 JavaScript 数组进行排序、筛选、计算和逐项循环，不要心算。' +
+    (chrome ? '每步后重读树，按角色和完整标签找当前编号，调用 await w.invoke(id) 或 await w.setValue(id,value)。核对每个字段、对话框关闭和最终列表。' : '') +
+    (writer ? '读取 AXTextArea 段落，目标应用 a 可用 await a.pressKey("a",["command"])、await a.paste(完整文本)，核对后 await a.pressKey("s",["command"])。' : '')
+  return chrome +
+    '用进程号字符串作 app，直接 observe 读 paragraphs 或列表。执行操作显式传 mode="background"。' +
+    (task !== 'audit' ? '源表用 observe 的 table 参数做完整筛选、排序和计算，按需组合 latest、where、subtract、above、sort，查看 rows、count 和 sums。' : '') +
+    (chrome ? '书签部分用一次 apply 传入全部 items 和公共 path=["修改"]，核对 completed。' +
+      (writer ? '每项只填 menu 完整行名，公共 read=["网址"]、submit="取消"，从每项 collected 取值。' :
+        '每项用 menu 完整行名、fields 二维数组和 until 新行名，公共 submit="保存"。') : '') +
+    (writer ? '目标文档用一次 apply 的 replacements 数组，每一对都是完整单行的旧值、新值。核对返回的 paragraphs。' : '')
+}
+
+export function request(spec, apps, group, workflow = false) {
   const describe = (part, app) => (part.documentName ? part.documentName + '.odt (Writer)' : 'Chrome 书签管理器') +
     ' 进程 ' + app.selector
   const end = spec.destination.task === 'writer'
     ? '只替换模板的问号，原样保留其他文字、空格和行序。模板为纯文本段落，可全选整段粘贴。保存原文件一次，从保存后的窗口读回核对，不要关窗或重载。' : ''
   return '来源为' + describe(spec.source, apps.source) + '，只读。目标为' + describe(spec.destination, apps.destination) + '。' +
-    spec.goal + end + '只允许用 ' + (group === 'flow' ? 'cua_flow' : 'cua_run_code') +
+    spec.goal + end + (workflow ? workflowHint(spec.task, group) : '') + '只允许用 ' + (group === 'flow' ? 'cua_flow' : 'cua_run_code') +
     ' 在后台操作这两个进程的可见窗口。不要列出其他应用，不使用系统输入、截图、文件 API、网络或外部命令。全部完成后只回答 DONE，遇阻回答 BLOCKED。'
 }
 

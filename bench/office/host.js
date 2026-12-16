@@ -87,6 +87,7 @@ export function apply(ctx) {
   let current, observer
   const apps = new Map()
   measure(ctx, () => current, inputs, limits)
+  const workflow = process.env.FLOW_WORKFLOW === '1'
   const pointer = process.env.FLOW_POINTER ?? 'off'
   ctx.on('cua/operation-prepare', ({ sessionId, windowId, input }) => {
     if (current && sessionId === current.agent.id && windowId !== undefined && input?.type === 'pointer') {
@@ -159,7 +160,7 @@ export function apply(ctx) {
         tools: [], ops: [], models: 0, plans: 0, errors: [], end: 'missing', claimed: false, verified: false,
         pointerEvents: 0, requiredSaves: spec.requiredSaves }
       const message = { role: 'user', id: randomUUID(), source: { kind: 'user' },
-        content: [{ type: 'text', text: request(spec, targets, group) }] }
+        content: [{ type: 'text', text: request(spec, targets, group, workflow) }] }
       timer = setTimeout(() => agent.cancel({ kind: 'hook', reason: 'trial timeout' }), limits.timeout)
       current = { agent, row, spec, receipt: '__independent_disk_check__', saves: 0, states: new Map(), handles: new Map(),
         selectors: new Map(sides.map(side => [targets[side].selector, side])), start: performance.now() }
@@ -193,7 +194,7 @@ export function apply(ctx) {
   }
 
   async function main() {
-    console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions, suite: 'office', pointer, tasks: selected, limits }))
+    console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions, suite: 'office', pointer, workflow, tasks: selected, limits }))
     for (let i = 0; i < repetitions; i++) {
       for (const [j, task] of selected.entries()) {
         const order = (i + j) % 2 ? ['flow', 'builtin'] : ['builtin', 'flow']
