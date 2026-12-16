@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "DSH Skydive · 流式电脑操作",
-    "description": "在已授权窗口逐步执行指令，按界面变化返回结果，并核对操作是否生效。"
+    "title": "DSH Skydive",
+    "description": "在授权窗口中流式执行指令，填写表单、编辑文档并核对结果。"
   }
 }
