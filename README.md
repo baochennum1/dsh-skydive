@@ -36,7 +36,7 @@ dsh plugin --profile web add dsh-skydive
 
 > 在 Chrome 书签管理器中，把唯一的「项目草稿」改名为「项目文档」，网址不变。先预览，等我确认后在后台保存一次，回到列表核对新名称。
 
-找不到 `dsh` 时，可用桌面应用自带的 CLI。批量菜单、表格计算和下方跨应用测试使用源码版。[版本差异与安装步骤](docs/installation.md#选择版本)
+找不到 `dsh` 时，可用桌面应用自带的 CLI。0.3.0 新增批量菜单、表格计算和整篇文本替换。[版本差异与安装步骤](docs/installation.md#选择版本)
 
 <details>
 <summary>从源码打包</summary>
@@ -55,13 +55,13 @@ Desktop 选择上一步输出的文件。Web 用户可在同一终端运行 `dsh
 
 ## 怎么省下等待
 
-**已知目标就合并执行。** 修改上面的书签时，`apply` 在一次调用内打开菜单、定位字段、填入新值、回读并保存。字段值不符时停在保存之前。源码版还能用 `items` 一次核对最多 6 行。[查看调用示例](docs/usage.md)
+**已知目标就合并执行。** 修改上面的书签时，`apply` 在一次调用内打开菜单、定位字段、填入新值、回读并保存。字段值不符时停在保存之前。还可以用 `items` 一次核对最多 6 行。[查看调用示例](docs/usage.md)
 
 **界面变化时流式执行。** 把目标和操作边界交给 `task`。模型生成一条完整指令后，插件就能校验并执行。窗口发生变化时重新读取控件，回执满足条件后停止。[查看指令与回执](docs/reference.md)
 
 ## 实际快了多少
 
-在本机 DSH 中用官方 `deepseek-flash`，让DSH 内置 CUA（`cua_run_code`）和 DSH-SkyDive（`cua_flow`） 分别操作真实 Writer 和 Chrome。**10 组办公任务，Skydive 通过 9 组，内置通过 5 组。** 保存后逐项核对，分别写对 53/58 和 33/58 项。
+在本机 DSH 中使用官方 `deepseek-flash`，让 DSH 内置 CUA（`cua_run_code`）和 DSH-SkyDive 开发版（`eaa264b`，`cua_flow`）分别操作 Writer 和 Chrome。**10 组办公任务，Skydive 通过 9 组，内置通过 5 组。** 保存后逐项核对，分别写对 53/58 和 33/58 项。
 
 | 任务 | DSH 内置 CUA 通过 | DSH-SkyDive 通过 | 双方都成功时的整轮耗时 |
 | --- | ---: | ---: | --- |

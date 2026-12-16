@@ -4,8 +4,8 @@
 
 ## 版本边界
 
-- [npm 0.2.0](https://www.npmjs.com/package/dsh-skydive/v/0.2.0) 已发布。安装后由 DSH 加载 `cua_flow` 工具和 `cua-flow` 技能。Web 与 Desktop 分别管理插件配置。
-- `main` 包含尚未随 0.2.0 发布的表格计算、批量对话框、指针状态及整篇替换。包内版本号与发布包相同，复测时请记录源码提交和压缩包校验值。
+- [npm 版本记录](https://www.npmjs.com/package/dsh-skydive?activeTab=versions) 可核对当前发布版本。安装后由 DSH 加载 `cua_flow` 工具和 `cua-flow` 技能。Web 与 Desktop 分别管理插件配置。
+- 0.3.0 新增表格计算、批量对话框、指针状态及整篇替换。早期开发包和 npm 0.2.0 曾共用版本号。复测时请记录源码提交和压缩包校验值，历史性能数据保留对应的开发版编号。
 - 同一配置只安装一个版本。早期的 `dsh-cua-flow` 会注册同名工具。测试使用独立的 `DSH_HOME`，不需要修改日常配置。
 
 ## 最近验证

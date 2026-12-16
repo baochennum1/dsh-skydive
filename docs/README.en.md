@@ -36,7 +36,7 @@ Once `caps.sessionLocked` is `false`, try an edit in a test window.
 
 > In Chrome Bookmark Manager, rename the only “Project draft” bookmark to “Project docs”. Keep the URL. Preview first. After I confirm, save once in the background and verify the new title in the list.
 
-If `dsh` is missing from your PATH, use the CLI bundled with Desktop. Batch dialogs, table calculations and the cross-app benchmarks below use source builds. [Versions and installation](installation.md#选择版本)
+If `dsh` is missing from your PATH, use the CLI bundled with Desktop. Version 0.3.0 adds batch dialogs, table calculations and whole-document text replacement. [Versions and installation](installation.md#选择版本)
 
 <details>
 <summary>Build a local archive</summary>
@@ -55,13 +55,13 @@ Select the printed path in Desktop. For Web, run `dsh plugin --profile web add "
 
 ## Where the time goes
 
-**Batch known changes.** In the bookmark example, `apply` opens the menu, finds the field, edits it, checks the new value and saves within a single call. If the value does not match, it stops before saving. Source builds support up to six similar dialogs in one `items` batch. [Examples](usage.md)
+**Batch known changes.** In the bookmark example, `apply` opens the menu, finds the field, edits it, checks the new value and saves within a single call. If the value does not match, it stops before saving. Use `items` to handle up to six similar dialogs in one call. [Examples](usage.md)
 
 **Stream dynamic tasks.** Give `task` the goal and boundaries. Skydive validates each complete command as it arrives, refreshes controls when the window changes and stops on the requested confirmation. [Tool reference](reference.md)
 
 ## Speed and accuracy
 
-We ran DSH with the official `deepseek-flash` model, comparing DSH’s built-in CUA (`cua_run_code`) with a development build of DSH-SkyDive (`cua_flow`) in Writer and Chrome. **Skydive passed 9 of 10 office tasks and the built-in tool passed 5.** Independent checks of the saved files found 53/58 and 33/58 correct items respectively.
+We ran DSH with the official `deepseek-flash` model, comparing DSH’s built-in CUA (`cua_run_code`) with a development build of DSH-SkyDive (`eaa264b`, `cua_flow`) in Writer and Chrome. **Skydive passed 9 of 10 office tasks and the built-in tool passed 5.** Independent checks of the saved files found 53/58 and 33/58 correct items respectively.
 
 | Task | DSH built-in CUA | DSH-SkyDive | End-to-end time on shared successes |
 | --- | ---: | ---: | --- |
