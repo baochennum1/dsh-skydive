@@ -91,6 +91,8 @@ export function apply(ctx) {
   else assert.equal(route.provider, 'deepseek-official')
   const repetitions = Number(process.env.FLOW_TRIALS ?? (checks ? 1 : 2))
   assert.ok(Number.isInteger(repetitions) && repetitions >= 1 && repetitions <= 4)
+  const offset = Number(process.env.FLOW_VARIANT_OFFSET ?? 0)
+  assert.ok(Number.isInteger(offset) && offset >= 0 && offset + repetitions <= 4, 'Invalid office data range')
   const suite = extended ? extendedTasks : tasks
   const selected = process.env.FLOW_ONLY ? [process.env.FLOW_ONLY] : suite
   assert.ok(selected.every(t => suite.includes(t)))
@@ -225,11 +227,12 @@ export function apply(ctx) {
   }
 
   async function main() {
-    if (!checks) console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions, suite: 'office', pointer, workflow, tasks: selected, limits, ...(group && { groups: [group] }) }))
+    if (!checks) console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions, suite: 'office', pointer, workflow, tasks: selected, limits,
+      ...(offset && { variantOffset: offset }), ...(group && { groups: [group] }) }))
     for (let i = 0; i < repetitions; i++) {
       for (const [j, task] of selected.entries()) {
         const order = checks ? ['flow'] : group ? [group] : (i + j) % 2 ? ['flow', 'builtin'] : ['builtin', 'flow']
-        for (const group of order) await trial(group, extended ? extendedCase(task, i) : officeCase(task, i), i + 1)
+        for (const group of order) await trial(group, extended ? extendedCase(task, i + offset) : officeCase(task, i + offset), i + 1)
       }
     }
   }

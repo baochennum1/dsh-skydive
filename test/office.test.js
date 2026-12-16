@@ -185,3 +185,13 @@ test('paired timing excludes early failures and takes differences before aggrega
   assert.throws(() => pairedTiming(rows.slice(1)), /Incomplete pair/)
   assert.throws(() => pairedTiming([...rows, ...failed]), /Duplicate observation/)
 })
+
+test('unused office variants preserve independent answers and do not repeat the original fixtures', () => {
+  for (const task of tasks) {
+    const specs = [0, 1, 2, 3].map(i => officeCase(task, i))
+    for (const spec of specs.slice(2)) {
+      assert.ok(spec.destination.expected.some((entry, i) =>
+        specs.slice(0, 2).every(other => JSON.stringify(entry) !== JSON.stringify(other.destination.expected[i]))))
+    }
+  }
+})
