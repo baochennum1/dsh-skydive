@@ -20,6 +20,8 @@
 
 [20 次对照](office/fresh.md)使用同一开发版和第 3、4 套测试数据。对 `bench:office` 和 `bench:extended` 指定 `FLOW_VARIANT_OFFSET=2 FLOW_TRIALS=2` 即可使用这两套数据。偏移量默认为 0，偏移量与轮数之和最多为 4。
 
+录制对比时，可按需开启[办公窗口录制](office/fresh.md#本地窗口回放)或[网页棋盘录制](long/README.md#录制与回放)。默认均关闭。录制重跑与非录制数据分开统计。
+
 需要 macOS 上的 DSH、辅助功能权限、中文 Chrome 和 LibreOffice Writer。使用真实的临时窗口、隔离配置和合成数据。测试会用到剪贴板，运行时请勿与这些窗口交互。带在线模型的脚本会消耗模型额度。日志可能包含窗口文字与路径，保存在 Git 忽略的 `.local/` 中。
 
 ```sh
