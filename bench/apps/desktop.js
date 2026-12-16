@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
@@ -31,7 +31,7 @@ export async function closeApp(child, { termMs = 3000, killMs = 3000 } = {}) {
 export async function launch(folder, task, data) {
   const profile = join(folder, 'profile')
   mkdirSync(profile, { recursive: true })
-  const office = task === 'writer'
+  const office = ['writer', 'calc', 'slides'].includes(task)
   let child
   if (office) {
     const user = join(profile, 'user')
@@ -42,12 +42,14 @@ export async function launch(folder, task, data) {
 <item oor:path="/org.openoffice.Office.Common/Misc"><prop oor:name="FirstRun" oor:op="fuse"><value>false</value></prop></item>
 </oor:items>`)
     const base = data.documentName ?? 'Quarterly'
-    const doc = join(folder, base + '.odt')
-    const source = join(folder, base + '.txt')
-    writeFileSync(source, data.original.join('\n') + '\n')
+    const ext = { writer: 'odt', calc: 'ods', slides: 'odp' }[task]
+    const doc = join(folder, base + '.' + ext)
+    const source = join(folder, base + (task === 'writer' ? '.txt' : '.f' + ext))
+    writeFileSync(source, task === 'writer' ? data.original.join('\n') + '\n' : data.xml)
     const flags = ['-env:UserInstallation=' + pathToFileURL(profile).href, '--nologo', '--nofirststartwizard', '--norestore']
-    const convert = spawn(libre, [...flags, '--headless', '--convert-to', 'odt', '--outdir', folder, source], { stdio: 'ignore' })
+    const convert = spawn(libre, [...flags, '--headless', '--convert-to', ext, '--outdir', folder, source], { stdio: 'ignore' })
     await new Promise((resolve, reject) => { convert.on('exit', resolve); convert.on('error', reject) })
+    if (convert.exitCode !== 0 || !existsSync(doc)) throw new Error('Failed to create test document')
     child = spawn(libre, [...flags, doc], { stdio: 'ignore' })
   } else {
     const initial = join(profile, 'Default')

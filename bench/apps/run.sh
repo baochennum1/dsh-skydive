@@ -15,6 +15,10 @@ if [[ "${FLOW_COMPLEX:-0}" == 1 ]]; then
     echo "TAKES $FLOW_OFFICE_RECORD_DIR"
   fi
 fi
+if [[ "${FLOW_SCENARIOS:-0}" == 1 ]]; then
+  entry=scenarios
+  export FLOW_POINTER="${FLOW_POINTER:-static}"
+fi
 cli="${DSH_CLI:-/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh}"
 credential="${DSH_HOME:-$HOME/.dsh}/.credentials.yaml"
 work=$(mktemp -d /private/tmp/desktop-apps.XXXXXXXX)

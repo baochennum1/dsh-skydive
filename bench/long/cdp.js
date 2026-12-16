@@ -29,9 +29,9 @@ export async function connectPage(port, { timeoutMs = 20000 } = {}) {
   return connectTarget(target)
 }
 
-export async function listPages(port) {
+export async function listPages(port, { includeInternal = false } = {}) {
   const list = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()
-  return list.filter(item => item.type === 'page' && /^https?:/.test(item.url) && item.webSocketDebuggerUrl)
+  return list.filter(item => item.type === 'page' && (includeInternal || /^https?:/.test(item.url)) && item.webSocketDebuggerUrl)
 }
 
 export async function connectTarget(target) {
@@ -42,6 +42,10 @@ export async function connectTarget(target) {
   })
   let sequence = 0
   const pending = new Map()
+  socket.onclose = () => {
+    for (const entry of pending.values()) entry.reject(new Error('Browser target closed'))
+    pending.clear()
+  }
   socket.onmessage = event => {
     const message = JSON.parse(event.data)
     const entry = pending.get(message.id)
@@ -51,6 +55,7 @@ export async function connectTarget(target) {
     else entry.resolve(message.result)
   }
   const send = (method, params = {}) => new Promise((resolve, reject) => {
+    if (socket.readyState !== WebSocket.OPEN) return reject(new Error('Browser target closed'))
     const id = ++sequence
     pending.set(id, { resolve, reject })
     socket.send(JSON.stringify({ id, method, params }))

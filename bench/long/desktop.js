@@ -21,7 +21,7 @@ export async function launchBrowser(folder, spec) {
     '--disable-background-networking', '--disable-sync', '--disable-extensions',
     '--disable-translate', '--disable-features=Translate,TranslateUI,MediaRouter', '--force-renderer-accessibility',
     spec.record ? '--window-size=1100,980' : '--window-size=1100,850',
-    spec.start,
+    spec.start, ...(spec.tabs ?? []),
   ], { stdio: 'ignore' })
   if (!child.pid) throw new Error('Failed to start the browser')
   try {
