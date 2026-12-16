@@ -5,10 +5,18 @@ import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { firstInputChart } from '../bench/office/first-input.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const read = file => readFileSync(root + file, 'utf8')
 const project = 'https://github.com/howtomakeaname/dsh-skydive/'
+
+test('README charts match the recorded cross-app trials', () => {
+  for (const lang of ['zh', 'en']) {
+    const chart = read('docs/assets/first-input.' + lang + '.svg')
+    assert.equal(chart, firstInputChart(lang), 'Regenerate with node bench/office/first-input.js')
+  }
+})
 
 function checkLinks(file, packed) {
   const text = read(file).replace(/^```[^\n]*\n[\s\S]*?^```\s*$/gm, '')
