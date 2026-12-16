@@ -35,9 +35,14 @@ test('published benchmark reports recompute from every recorded trial', () => {
         assert.equal(inputMs[0] ?? null, row.firstMs)
         assert.ok(inputMs.every((ms, i) => ms >= (inputMs[i - 1] ?? 0) && ms <= row.totalMs))
         assert.equal(saves.destination + saves.browser, row.attempts)
-        assert.equal(row.completed, row.parts.report + row.parts.bookmarks)
+        if (data.route.tasks.includes('handover') || data.route.tasks.includes('inventory')) {
+          assert.equal(row.completed, row.parts.report + row.parts.bookmarks)
+        } else {
+          assert.equal(saves.browser, 0)
+          assert.equal(data.route.recording, 'windows')
+        }
         if (row.success) {
-          assert.equal(saves.destination, 1)
+          assert.equal(saves.destination, row.parts ? 1 : row.requiredSaves)
           assert.equal(row.completed, row.required)
           assert.ok(row.sourceIntact && row.preserved)
         }

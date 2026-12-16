@@ -11,6 +11,7 @@ import { score } from '../online/report.js'
 import { bindWindows, checkWorkflow } from './checks.js'
 import { grade, officeCase, readItems, request, tasks } from './tasks.js'
 import { extendedCase, extendedRequest, extendedTasks } from './extended.js'
+import { startRecording } from './record.js'
 
 export const name = 'office-bench'
 export const inject = ['agents', 'tools', 'llm', 'agentDefaultModel']
@@ -86,6 +87,7 @@ export function apply(ctx) {
   assert.match(work, /^\/private\/tmp\/desktop-apps\.\w+$/)
   assert.equal(realpathSync(process.cwd()), join(work, 'empty'))
   const checks = process.env.FLOW_OFFICE_CHECKS === '1'
+  const directory = process.env.FLOW_OFFICE_RECORD_DIR
   const route = ctx.agentDefaultModel.currentSelection()
   if (checks) ctx.on('llm/stream', () => { throw new Error('No model calls in direct checks') })
   else assert.equal(route.provider, 'deepseek-official')
@@ -143,7 +145,7 @@ export function apply(ctx) {
     const obs = await ctx.agents.create(session())
     observer = obs.agent
     const targets = {}
-    let owner, timer
+    let owner, timer, recording
     try {
       const status = await send('cua_flow', { op: 'status' })
       assert.equal(status.caps.sessionLocked, false, 'Desktop locked')
@@ -175,10 +177,11 @@ export function apply(ctx) {
       const row = { group, task: spec.task, pair, firstMs: null, totalMs: null, inputs: [], reads: 0,
         tools: [], ops: [], models: 0, plans: 0, errors: [], end: 'missing', claimed: false, verified: false,
         pointerEvents: 0, requiredSaves: spec.requiredSaves }
-      if (extended) row.interaction = { approvals: 0, inputMs: [], saves: { destination: 0, browser: 0 } }
+      if (extended || directory) row.interaction = { approvals: 0, inputMs: [], saves: { destination: 0, browser: 0 } }
       const prompt = extended ? extendedRequest(spec, targets, group) : request(spec, targets, group, workflow)
       const message = { role: 'user', id: randomUUID(), source: { kind: 'user' },
         content: [{ type: 'text', text: prompt }] }
+      if (directory) recording = await startRecording(directory, targets, spec, row)
       timer = setTimeout(() => agent.cancel({ kind: 'hook', reason: 'trial timeout' }), limits.timeout)
       current = { agent, row, spec, receipt: '__independent_disk_check__', saves: 0, states: new Map(), handles: new Map(),
         selectors: new Map(sides.map(side => [targets[side].selector, side])), start: performance.now() }
@@ -194,6 +197,7 @@ export function apply(ctx) {
         await agent.whenIdle()
       }
       row.totalMs = Math.round(performance.now() - current.start)
+      const origin = current.start
       clearTimeout(timer)
       const attempts = current.saves
       current = undefined
@@ -210,6 +214,7 @@ export function apply(ctx) {
           Number(!verdict.sourceIntact) + Number(!verdict.preserved) +
           Number(extended && attempts === spec.requiredSaves && row.interaction.saves.destination !== 1),
       }))
+      if (recording) await recording.finish(origin)
       if (checks) {
         console.log('CHECK ' + JSON.stringify({ task: spec.task, pair, pointer, inputs: row.inputs.length,
           pointerEvents: row.pointerEvents, models: row.models, ops: row.ops, attempts, ...verdict, success: row.success }))
@@ -220,7 +225,7 @@ export function apply(ctx) {
       clearTimeout(timer)
       current = observer = undefined
       apps.clear()
-      const closed = await Promise.allSettled([owner?.dispose(), obs.dispose(), ...Object.values(targets).map(a => a.close())])
+      const closed = await Promise.allSettled([recording?.stop(), owner?.dispose(), obs.dispose(), ...Object.values(targets).map(a => a.close())])
       const failure = closed.find(r => r.status === 'rejected')
       if (failure) throw failure.reason
     }
@@ -228,7 +233,7 @@ export function apply(ctx) {
 
   async function main() {
     if (!checks) console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions, suite: 'office', pointer, workflow, tasks: selected, limits,
-      ...(offset && { variantOffset: offset }), ...(group && { groups: [group] }) }))
+      ...(offset && { variantOffset: offset }), ...(group && { groups: [group] }), ...(directory && { recording: 'windows' }) }))
     for (let i = 0; i < repetitions; i++) {
       for (const [j, task] of selected.entries()) {
         const order = checks ? ['flow'] : group ? [group] : (i + j) % 2 ? ['flow', 'builtin'] : ['builtin', 'flow']

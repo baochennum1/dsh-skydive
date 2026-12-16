@@ -92,3 +92,29 @@ test('uncut review keeps score changes, idle time and the response tail on one c
     assert.throws(() => validateTimeline({ ...data, ...change }, 'flow', 1))
   }
 })
+
+test('office reviews keep the assigned windows together and reject media outside the take', async t => {
+  const { mkdirSync, writeFileSync } = await import('node:fs')
+  const { review } = await import('../bench/office/review.js')
+  const root = mkdtempSync(join(tmpdir(), 'office-review-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const write = (group, file) => {
+    const dir = join(root, 'audit-1-' + group)
+    mkdirSync(dir, { recursive: true })
+    const row = { task: 'audit', group, pair: 1, totalMs: 1000, firstMs: 200,
+      interaction: { inputMs: [200] }, inputs: ['invoke'], success: true, completed: 4, required: 4,
+      windows: { source: [{ ms: 0, file }], destination: [{ ms: 0, file: 0 }] } }
+    writeFileSync(join(dir, 'timeline.json'), JSON.stringify(row))
+  }
+  write('builtin', 0)
+  assert.throws(() => review(root, 'audit'))
+  write('flow', 2)
+  const html = readFileSync(review(root, 'audit'), 'utf8')
+  assert.ok(html.includes('audit-1-flow/source/2.jpg'))
+  assert.ok(html.includes('audit-1-builtin/destination/0.jpg'))
+  for (const file of ['../../elsewhere', -1, 2.1]) {
+    write('flow', file)
+    assert.throws(() => review(root, 'audit'))
+  }
+  assert.throws(() => review(root, '../audit'))
+})

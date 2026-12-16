@@ -1,8 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { grade, officeCase, request, tasks } from '../bench/office/tasks.js'
+import { timeline } from '../bench/office/record.js'
 import { guard } from '../bench/office/host.js'
 import { report, score } from '../bench/online/report.js'
+
+test('the office recorder uses the most recent opening frame and excludes post-reply changes', () => {
+  const events = [41, 98, 136, 173, 177].map((at, file) => ({ at, file }))
+  assert.deepEqual(timeline(events, 100, 73), [
+    { ms: 0, file: 1 }, { ms: 36, file: 2 }, { ms: 73, file: 3 },
+  ])
+  assert.throws(() => timeline([], 100, 73), /opening frame/)
+  assert.throws(() => timeline(events.slice(2), 100, 73), /opening frame/)
+})
 
 test('latest revisions win before filters and each region requires a different ranking', () => {
   for (const [i, expected] of [

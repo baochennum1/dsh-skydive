@@ -2,10 +2,18 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 root="$PWD"
+unset FLOW_OFFICE_RECORD_DIR
 entry=apps
 if [[ "${FLOW_COMPLEX:-0}" == 1 ]]; then
   entry=office
   export FLOW_POINTER="${FLOW_POINTER:-static}"
+  if [[ "${FLOW_RECORD:-0}" == 1 ]]; then
+    mkdir -p "$root/.local"
+    FLOW_OFFICE_RECORD_DIR=$(mktemp -d "$root/.local/office-takes-XXXXXXXX")
+    export FLOW_OFFICE_RECORD_DIR
+    swiftc -parse-as-library -O "$root/bench/office/capture.swift" -o "$FLOW_OFFICE_RECORD_DIR/capture"
+    echo "TAKES $FLOW_OFFICE_RECORD_DIR"
+  fi
 fi
 cli="${DSH_CLI:-/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh}"
 credential="${DSH_HOME:-$HOME/.dsh}/.credentials.yaml"
