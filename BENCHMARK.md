@@ -2,13 +2,19 @@
 
 [返回首页](README.md) · [复现方法](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/README.md) · [跨应用逐次记录](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/natural-static-result.json)
 
-**短任务能更早看到结果，长任务的速度取决于模型能否合并操作并选对目标。** 以下实验使用不同开发版本。比较完整任务速度时，只在同一套数据、双方都严格通过的情况下计算差值。失败和超限保留在成功率中。
+**同一开发版的 20 次办公实测**使用了两套新的业务数据，内置通过 5/10，Skydive 通过 9/10。两组各有一次误报完成。双方都通过的 5 对全部来自双窗口，Skydive 首次输入提前 1.73 秒，整轮节省 4.63 秒，降幅 28.9%。三项均为逐对计算后的中位数。[逐次记录、输入间隔与保存核验](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/fresh.md)
+
+## 不同批次的表现
+
+各批次使用不同开发版本或业务数据，分开列出。整轮速度只比较同一数据下双方都严格通过的任务。失败和超限保留在通过率中。
 
 | 在线实验 | DSH 内置 | Skydive | 同任务配对结果 |
 | --- | ---: | ---: | --- |
+| [双窗口办公，第 3、4 套](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/fresh.md#双窗口) | 5/6 | 6/6 | 共同通过 5 对，整轮 4 对更快，1 对慢 804 ms |
+| [三窗口交接与盘点，第 3、4 套](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/fresh.md#三窗口) | 0/4 | 3/4 | 无共同通过任务。两组各有一次交接误报完成 |
 | [单窗口交互](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/interaction/README.md) | 6/9 | 9/9 | 共同通过 6 对，整轮 4 对更快，逐对降幅中位数 27.9% |
-| [双窗口办公](#自然语言请求) | 3/6 | 6/6 | 共同通过 3 对，整轮 1 对更快，逐对耗时中位数增加 2.22 s |
-| [三窗口交接与盘点](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/extended.md) | 1/4 | 3/4 | 无共同通过任务。首次输入中位数由 4.56 s 增至 4.87 s |
+| [双窗口办公，第 1、2 套](#自然语言请求) | 3/6 | 6/6 | 共同通过 3 对，整轮 1 对更快，逐对耗时中位数增加 2.22 s |
+| [三窗口交接与盘点，第 1、2 套](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/extended.md) | 1/4 | 3/4 | 无共同通过任务。首次输入中位数由 4.56 s 增至 4.87 s |
 
 ## 用户能感知的三个时间点
 
@@ -18,7 +24,9 @@
 
 ## 长任务复测
 
-三窗口交替对照中，内置与插件分别完成 12/32 和 25/32 项。后续只跑插件的两次复测分别通过 1/4、3/4。加入错行检查后，仅复跑写入型交接，排除锁屏并补跑后通过 0/2。一次盘点用 11 次请求完成 7 项核验，另一次交接却改错了相似名称的测试书签。模型回答 DONE 并不能代替核验。[逐次失败分析与最新复测](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/extended.md)
+第 1、2 套三窗口交替对照中，内置与插件分别完成 12/32 和 25/32 项。后续只跑插件的两次复测分别通过 1/4、3/4。加入错行检查后，仅复跑写入型交接，排除锁屏并补跑后通过 0/2。一次盘点用 11 次请求完成 7 项核验，另一次交接却改错了相似名称的测试书签。[前两套数据的逐次分析](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/extended.md)
+
+第 3、4 套中，内置与插件分别完成 13/32 和 27/32 项。Skydive 有一次改完书签后没有保存报告，仍回答 DONE。两组相邻输入最长间隔的中位数分别为 16.47 秒和 2.46 秒，授权请求的中位数分别为 2 和 4。这里由测试程序处理授权，人工操作时可能有额外等待。
 
 ## 哪些等待可以省下来
 
@@ -31,7 +39,7 @@
 
 ![双窗口自然请求中，每组各 6 次，首动作等待时间中位数从 5.11 秒降到 3.34 秒](docs/assets/first-input.zh.svg)
 
-每个任务使用两套数据，交换执行顺序，共 12 个会话。两组都只收到业务目标、进程、指定工具和相同的操作边界。模型自行决定如何读取和修改界面。
+本节使用第 1、2 套数据，交换执行顺序，共 12 个会话。两组都只收到业务目标、进程、指定工具和相同的操作边界。模型自行决定如何读取和修改界面。
 
 | 任务 | 独立验收方法 | 内置严格通过 | Skydive 严格通过 |
 | --- | --- | ---: | ---: |
@@ -73,4 +81,4 @@
 
 [单应用任务](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/apps/README.md) · [合成窗口](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/online/README.md) · [长程浏览器](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/long/README.md) · [单步调度](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/README.md#单步执行开销) · [语音转写](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/voice/README.md)
 
-不同任务的结论有差异。例如，在 [2048 长局](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/long/10k-result.json) 中，内置工具约 741 秒达到 10000 分，Skydive 在 900 秒内最高得到 6608 分。单步调度、语音转写和不调用模型的[真实窗口检查](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/direct-checks.jsonl)也各自单独计量。
+在 [2048 双路实录](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/long/README.md#2048-双路实录)中，内置与 Skydive 首次观察到 100 分分别用了 36.96 和 11.94 秒。第二组 Skydive 用了 51.68 秒，内置遇到锁屏。随机开局且只有一组完整对照。在早期 [2048 长局](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/long/10k-result.json) 中，内置工具约 741 秒达到 10000 分，Skydive 在 900 秒内最高得到 6608 分。单步调度、语音转写和不调用模型的[真实窗口检查](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/direct-checks.jsonl)也各自单独计量。

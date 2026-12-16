@@ -52,15 +52,14 @@ Select the printed path in Desktop. For Web, run `dsh plugin --profile web add "
 
 ## Speed and accuracy
 
-These independent experiments used the official `deepseek-flash` route in DSH with its built-in `cua_run_code` and development builds of `cua_flow`. Success was measured from application state or saved files.
+We ran DSH with the official `deepseek-flash` model, comparing its built-in `cua_run_code` with a development build of `cua_flow` in Writer and Chrome. **Skydive passed 9 of 10 office tasks and the built-in tool passed 5.** Independent checks of the saved files found 53/58 and 33/58 correct items respectively.
 
 | Task | Built-in | Skydive | End-to-end time on shared successes |
 | --- | ---: | ---: | --- |
-| [Forms, search and review](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/interaction/README.md) | 6/9 | 9/9 | Faster in 4/6 pairs, median **1.39 s faster** |
-| [Two-window office work](../BENCHMARK.md#自然语言请求) | 3/6 | 6/6 | Faster in 1/3 pairs, median **2.22 s slower** |
-| [Three-window handovers and audits](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/extended.md) | 1/4 | 3/4 | No shared successes to compare |
+| [Two-window office work](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/fresh.md#双窗口) | 5/6 | 6/6 | Faster in 4/5 pairs, median **4.63 s saved** |
+| [Three-window handovers and audits](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/fresh.md#三窗口) | 0/4 | 3/4 | No shared successes to compare |
 
-On the short tasks, the first visible change came **0.70 s earlier** and end-to-end time fell **27.9%**, using medians of within-pair differences and percentages. Longer tasks still showed repeated clicks, duplicate saves and confusion between similar names. The latest source build failed both handover-only reruns. Review targets before batch edits. [Methods, versions and reruns](../BENCHMARK.md)
+Across the five shared two-window successes, first input came **1.73 s earlier** and end-to-end time fell **28.9%**, using medians of within-pair differences and percentages. Skydive was faster in only one of three shared successes in an earlier run. In this round it once reported completion after updating the bookmarks without saving the report. Check the saved result in each window. [Methods, versions and failures](../BENCHMARK.md)
 
 ## Controls
 

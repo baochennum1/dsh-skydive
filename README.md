@@ -52,15 +52,14 @@ Desktop 选择上一步输出的文件。Web 用户可在同一终端运行 `dsh
 
 ## 实际快了多少
 
-在本机 DSH 中使用官方 `deepseek-flash`，分别调用内置的 `cua_run_code` 和 Skydive 的 `cua_flow`。以下为三次独立实验，使用不同开发版本。成功由测试应用或保存后的文件判定。
+在本机 DSH 中用官方 `deepseek-flash`，让内置的 `cua_run_code` 和 Skydive 的 `cua_flow` 分别操作真实 Writer 和 Chrome。**10 组办公任务，Skydive 通过 9 组，内置通过 5 组。** 保存后逐项核对，分别写对 53/58 和 33/58 项。
 
 | 任务 | 内置通过 | Skydive 通过 | 双方都成功时的整轮耗时 |
 | --- | ---: | ---: | --- |
-| [表单、查找、编号核对](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/interaction/README.md) | 6/9 | 9/9 | 6 对中 4 对更快，中位数快 **1.39 秒** |
-| [双窗口对账、迁移、审计](BENCHMARK.md#自然语言请求) | 3/6 | 6/6 | 3 对中 1 对更快，中位数慢 **2.22 秒** |
-| [三窗口交接、盘点](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/extended.md) | 1/4 | 3/4 | 没有共同成功的任务，无法比较 |
+| [双窗口对账、迁移、审计](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/fresh.md#双窗口) | 5/6 | 6/6 | 5 对中 4 对更快，逐对节省时间的中位数为 **4.63 秒** |
+| [三窗口交接、盘点](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/fresh.md#三窗口) | 0/4 | 3/4 | 没有共同成功的任务，无法比较 |
 
-短任务中，首次界面变化提前了 **0.70 秒**，整轮耗时缩短 **27.9%**。两项均取逐对差值或降幅的中位数。长任务里，模型仍会逐行点击、重复保存，甚至选错相似名称。最新开发版单独复测的两次三窗口交接均未通过。批量写入前请核对目标。[计时方法、版本与复测结果](BENCHMARK.md)
+双窗口共同通过的 5 对中，首次输入提前 **1.73 秒**，整轮用时缩短 **28.9%**，均为逐对差值或降幅的中位数。早一轮双窗口测试中，Skydive 在 3 对里只快了 1 对。这次也有一次改对书签后漏存报告却回复完成。批量操作请逐个窗口核对保存结果。[计时方法、版本与失败样本](BENCHMARK.md)
 
 ## 你可以控制什么
 
