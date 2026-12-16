@@ -39,11 +39,14 @@
 | `dispatched` | 原生端接受了输入。检查当前帧或用 `watch` 等待独立回执 |
 | `select-window` | 从返回列表选择正确的可见窗口后重新调用 |
 | `stale`、`reobserve` | 重新读取并核对窗口，更新帧和控件编号 |
+| `selection-mismatch` | 单元格点击后的地址与目标不符或无法读取，后续输入已停止。核对名称框，重新定位 |
 | `value-mismatch`、`expectation-failed` | 检查已修改的字段及失败的断言。不要直接重放整段计划 |
 | `repeat-blocked` | 检查前一次提交是否成功，避免重复触发 |
 | `unverified`、`no-progress`、`timeout` | 检查是否仍在加载、弹窗是否遮挡或目标文字是否正确 |
 
 `until` 和 `expect` 默认在辅助功能树中匹配不区分大小写的文字片段。选用只在成功后出现的短文字。表单提交后的回执需要出现在可编辑控件之外。仅设置字段时优先检查字段值。
+
+源码版在 Calc 提供单个可识别的名称框时，会在未按 `query` 过滤的观察中返回 `activeCell`。用方向键定位后，在键入内容前加一行 `expect activeCell=C4`。这会核对名称框中的实际地址，找不到明确的单格地址时会停止。点击带地址的单元格控件也会复核选区。坐标点击和其他表格程序没有这项自动检查。此功能未包含在 npm 0.3.0 中。
 
 ```json
 {"op":"watch","app":"Projects","windowId":"42","until":"Changes saved","timeoutMs":3000}

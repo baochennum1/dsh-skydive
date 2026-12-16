@@ -46,10 +46,27 @@ export function summarize(state, image) {
     incomplete: Boolean(state.truncated || state.hasUnreadableElements) }
 }
 
+// Calc's name box is often well past the compact tree limit. A visible cell
+// with the same title does not mean the keyboard will edit that cell.
+const nameBox = /^[ \t]*- (?:\[[\w.:-]+\] )?AXGroup\b[^"\n]*"(?:Name Box|名称框|名称方框)"[^\n]*$/gm
+const address = /^[ \t]*- \[[\w.:-]+\] AXComboBox\b[^"\n]*"([A-Z]{1,3}[1-9]\d{0,6})" = "\1"(?=\s|$)/
+
+export function grid(view) {
+  if (view.secureFocus || !view.tree.includes('AXTable') ||
+      !/^[ \t]*- (?:\[[\w.:-]+\] )?AXTable\b/m.test(view.tree)) return
+  const boxes = [...view.tree.matchAll(nameBox)]
+  if (!boxes.length) return
+  if (boxes.length !== 1 || view.incomplete) return {}
+  const next = view.tree.slice(boxes[0].index + boxes[0][0].length + 1)
+  const activeCell = address.exec(next)?.[1]
+  return activeCell ? { activeCell } : {}
+}
+
 export function publicFrame(view, query, prior) {
   const result = { frame: view.frame, capturedAt: view.time, incomplete: view.incomplete }
   if (prior === view.frame) return { ...result, changed: false }
   if (prior) result.changed = true
+  if (!query) Object.assign(result, grid(view))
   const terms = query?.split('|').map(s => s.trim()).filter(Boolean)
   if (terms && !terms.length) terms.push(query)
   let text = terms?.length ? view.tree.split('\n').filter(row => terms.some(t => contains(row, t))).join('\n') : view.tree
@@ -69,6 +86,10 @@ export function publicFrame(view, query, prior) {
 }
 
 export function satisfies(view, assertion) {
+  if (/^activeCell\s*=/i.test(assertion)) {
+    const cell = /^activeCell\s*=\s*([A-Z]{1,3}[1-9]\d{0,6})$/i.exec(assertion)?.[1]
+    return !!cell && grid(view)?.activeCell === cell.toUpperCase()
+  }
   return checkboxMatches(view, assertion) ?? contains(view.tree, assertion)
 }
 

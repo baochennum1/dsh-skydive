@@ -7,7 +7,7 @@ import { replaceLines, visibleParagraphs } from './paragraphs.js'
 import { decode } from './stream.js'
 import { formGoal } from './workflow.js'
 import { evaluateTable, parseTable, validateTable } from './table.js'
-import { contains, publicFrame, resolve, satisfies, Surface } from './surface.js'
+import { contains, grid, publicFrame, resolve, satisfies, Surface } from './surface.js'
 
 const now = () => performance.now()
 const modes = ['preview', 'guide', 'background', 'drive']
@@ -329,6 +329,8 @@ export async function run(args, driver, signal, stats = metrics()) {
       const sent = now()
       stats.firstInputMs ??= sent - start
       const { method, params } = action.op
+      const cellClick = method === 'click' && item?.role === 'TextField' &&
+        /^[A-Z]{1,3}[1-9]\d{0,6}$/.test(item.name) && grid(surface.view)
       const verify = edit?.verify ?? ((named || !steps || step.op === 'set') &&
         params.elementId && postcondition(step, surface.view, params.elementId))
       independent &&= !edit && !!verify
@@ -343,6 +345,7 @@ export async function run(args, driver, signal, stats = metrics()) {
       surface.dirty = true
       acted = true
       trace.push({ op: step.op, ms: Math.round((now() - sent) * 100) / 100 })
+      if (cellClick && grid(await surface.read())?.activeCell !== item.name) return result('selection-mismatch')
       if (closing) {
         const matches = view => dialogClosed(view, closing.name, closing.receipt, dialog.menu)
         if (!await surface.poll({ matches, timeout })) return result('unverified')

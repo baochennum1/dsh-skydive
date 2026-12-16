@@ -335,3 +335,48 @@ test('a truncated tree is reread once with a larger bound before exact-title wor
   assert.equal(r.incomplete, false)
   assert.match(r.tree, /Count 0/)
 })
+
+const sheet = (address, filler = '') => [
+  '- AXTable "Sheet Sample"',
+  '  - [8] AXTextField valueWritable=true "C4" value=""',
+  '  - [9] AXTextField valueWritable=true "D5" = "activeCell=C4"',
+  filler,
+  '- AXGroup expanded=false "Name Box"',
+  '  - [12] AXComboBox expanded=false valueWritable=true selectionWritable=true "' + address + '" = "' + address + '" selection=[0,0]',
+].join('\n')
+
+test('the Calc address survives tree compaction but is omitted from filtered observations', async () => {
+  const d = fixture()
+  d.tree = sheet('D5', 'x'.repeat(12500))
+  const result = await execute(d, { op: 'observe' })
+  assert.ok(result.incomplete && !result.tree.includes('Name Box'))
+  assert.equal(result.activeCell, 'D5')
+  assert.equal((await execute(d, { op: 'observe', query: 'C4' })).activeCell, undefined)
+})
+
+test('a cell click landing on the wrong address interrupts a burst before typing', async () => {
+  const d = fixture()
+  d.tree = sheet('D5')
+  const result = await execute(d, { plan: 'click 8\ntype =3*4\nkey return' })
+  assert.equal(result.status, 'selection-mismatch')
+  assert.equal(result.activeCell, 'D5')
+  assert.deepEqual(inputs(d).map(i => i.method), ['click'])
+  d.tree = sheet('C4')
+  await execute(d, { plan: 'click 8\ntype =3*4' })
+  assert.deepEqual(inputs(d).map(i => i.method), ['click', 'click', 'typeText'])
+})
+
+test('address checks reject unrelated cell text, duplicate name boxes, ranges and missing evidence', async () => {
+  for (const tree of [sheet('D5'), sheet('C4') + '\n' + sheet('C4'), sheet('C4:D5'), sheet('C4').split('Name Box')[0],
+    sheet('C4').replace('= "C4"', '= "D5"'), sheet('C4') + '\n- [44] AXSecureTextField focused']) {
+    const d = fixture()
+    d.tree = tree
+    const result = await execute(d, { plan: 'expect activeCell=C4\ntype =3*4' })
+    assert.equal(result.status, 'expectation-failed')
+    assert.deepEqual(inputs(d), [])
+  }
+  const d = fixture()
+  d.tree = sheet('C4').replace('Name Box', '名称框')
+  await execute(d, { plan: 'expect activeCell=C4\ntype =3*4' })
+  assert.deepEqual(inputs(d).map(i => i.method), ['typeText'])
+})
