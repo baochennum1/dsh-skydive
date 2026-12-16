@@ -20,6 +20,14 @@ DSH="$(command -v dsh || printf '%s' '/Applications/DeepSeek Harness.app/Content
 
 要移除 Web 插件，运行 `"$DSH" plugin --profile web remove dsh-skydive` 并重启。使用过可选覆盖配置时，重启时去掉对应的 `--patch` 参数。
 
+## 电脑操作时的指针
+
+后台模式用 DSH 的辅助功能接口操作窗口，通常不会移动系统鼠标。DSH 的原生动画组件能显示独立的虚拟指针和窗口边框。点击、调用控件和填写字段等操作有窗口内目标坐标时可显示指针。快捷键和粘贴没有指针轨迹。预览和 `guide` 不派发输入，后者只返回标记坐标。
+
+在本仓库开发版中，标准预设调用 `{"op":"status"}` 查看 `pointerOverlay.available`。它表示组件已注册，不能证明某次操作可见。Desktop 已加载组件时，在偏好设置中打开「显示操作动画」可显示移动过程。关闭后保留静态指针和边框，系统的减弱动态效果也可能生效。
+
+macOS 的独立 headless 配置已加载电脑操作且缺少动画组件时，可追加 [静态指针配置](profiles/pointer-macos.yml)。已有组件的配置不要重复加载。实测脚本可用 `FLOW_POINTER=static npm run bench:office`，或设为 `animated` 观察移动轨迹。默认 `off` 沿用原来的无动画测试配置。动画等待会计入耗时，两个对照组使用相同设置。
+
 ## 可选的语音面板
 
 标准预设、macOS 26 及对应的 Apple 命令行开发工具可用。默认关闭。使用本机已安装的普通话或英语模型。没有本机模型时仍可键入指令。启用时在 Web profile 的 `cordis.patch.yml` 合并下列配置，再重启 Web。也可以在源码目录执行 `"$DSH" web --patch "$PWD/profiles/voice-macos.yml"` 临时启用。

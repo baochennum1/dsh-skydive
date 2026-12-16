@@ -30,5 +30,11 @@ cat > "$work/test.yml" <<EOF2
     - id: app-bench
       name: $(node -p 'JSON.stringify(process.argv[1])' "$root/bench/$entry/host.js")
 EOF2
+case "${FLOW_POINTER:-off}" in
+  off) ;;
+  static) cat "$root/profiles/pointer-macos.yml" >> "$work/test.yml" ;;
+  animated) sed 's/blockAnimations: true/blockAnimations: false/' "$root/profiles/pointer-macos.yml" >> "$work/test.yml" ;;
+  *) echo 'FLOW_POINTER must be off, static or animated' >&2; exit 2 ;;
+esac
 cd "$work/empty"
 "$cli" headless --patch "$work/test.yml" "Isolated application benchmark"

@@ -144,6 +144,12 @@ export function apply(ctx, config = {}) {
           : driver.execute(args, signal, stats)
         const result = await entry.promise
         status = result.status ?? 'ok'
+        if (operation === 'status') {
+          const preference = ctx.get('cuaAnimationPreference')
+          const available = preference?.available?.() ?? false
+          return { ...result, pointerOverlay: { available,
+            reducedMotionRequested: available ? preference.blocked?.get?.() ?? null : null } }
+        }
         return result
       } catch (error) {
         snapshots.get(agent)?.clear()

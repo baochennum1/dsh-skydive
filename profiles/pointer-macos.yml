@@ -1,0 +1,8 @@
+# For a headless macOS profile with Computer Use but no animator yet.
+# Keep the virtual pointer and border, skip motion between actions.
+- id: ui-cua
+  config:
+    blockAnimations: true
+- insert:
+    - id: cua-animations
+      name: '@deepseek-ai/dsh-cua-animations'

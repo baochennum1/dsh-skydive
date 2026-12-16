@@ -87,6 +87,12 @@ export function apply(ctx) {
   let current, observer
   const apps = new Map()
   measure(ctx, () => current, inputs, limits)
+  const pointer = process.env.FLOW_POINTER ?? 'off'
+  ctx.on('cua/operation-prepare', ({ sessionId, windowId, input }) => {
+    if (current && sessionId === current.agent.id && windowId !== undefined && input?.type === 'pointer') {
+      current.row.pointerEvents++
+    }
+  })
   ctx.on('user-questions/request', async (req, next) => {
     if ((req.agent !== current?.agent && req.agent !== observer) || req.questions.length !== 1) return next()
     const [question] = req.questions
@@ -122,7 +128,12 @@ export function apply(ctx) {
     const targets = {}
     let owner, timer
     try {
-      assert.equal((await send('cua_flow', { op: 'status' })).caps.sessionLocked, false, 'Desktop locked')
+      const status = await send('cua_flow', { op: 'status' })
+      assert.equal(status.caps.sessionLocked, false, 'Desktop locked')
+      if (pointer !== 'off') {
+        assert.equal(status.pointerOverlay?.available, true, 'No native animator registered')
+        assert.equal(status.pointerOverlay.reducedMotionRequested, pointer === 'static', 'Unexpected animation preference')
+      }
       for (const side of sides) {
         const part = spec[side]
         const app = targets[side] = await launch(join(work, randomUUID()), part.task, part)
@@ -142,7 +153,7 @@ export function apply(ctx) {
       const { agent } = owner
       const row = { group, task: spec.task, pair, firstMs: null, totalMs: null, inputs: [], reads: 0,
         tools: [], ops: [], models: 0, plans: 0, errors: [], end: 'missing', claimed: false, verified: false,
-        requiredSaves: spec.requiredSaves }
+        pointerEvents: 0, requiredSaves: spec.requiredSaves }
       const message = { role: 'user', id: randomUUID(), source: { kind: 'user' },
         content: [{ type: 'text', text: request(spec, targets, group) }] }
       timer = setTimeout(() => agent.cancel({ kind: 'hook', reason: 'trial timeout' }), limits.timeout)
@@ -177,7 +188,7 @@ export function apply(ctx) {
   }
 
   async function main() {
-    console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions, suite: 'office', tasks: selected, limits }))
+    console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions, suite: 'office', pointer, tasks: selected, limits }))
     for (let i = 0; i < repetitions; i++) {
       for (const [j, task] of selected.entries()) {
         const order = (i + j) % 2 ? ['flow', 'builtin'] : ['builtin', 'flow']

@@ -284,3 +284,13 @@ test('model sees separate visible paragraphs and a post-save read, never a disk 
   assert.match(JSON.parse(tool.output.render({}, saved)[0].text).guidance, /not independently proven/)
   assert.deepEqual(saved.paragraphs, paragraphs)
 })
+
+test('status reports native pointer registration separately from the motion preference', async () => {
+  const { call, services } = harness()
+  const read = async () => (await call({ op: 'status' })).pointerOverlay
+  assert.deepEqual(await read(), { available: false, reducedMotionRequested: null })
+  for (const reduced of [true, false]) {
+    services.cuaAnimationPreference = { available: () => true, blocked: { get: () => reduced } }
+    assert.deepEqual(await read(), { available: true, reducedMotionRequested: reduced })
+  }
+})
