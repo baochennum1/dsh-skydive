@@ -24,7 +24,7 @@ In the animation above, the SkyDive plugin can open the menu, rename a bookmark,
 
 ## Windows 11 local build
 
-This checkout adds a Windows UI Automation adapter for the built-in DSH provider. Install the archive built from this checkout for Windows support. The npm commands below refer to the upstream release. Try a new Notepad document with the selected DSH model using the [Windows guide](windows.md). The separate `npm run demo:windows` command runs an offline WPF smoke test with a deterministic stream. It requires Node 22+ and DSH Desktop.
+This checkout adds a Windows UI Automation adapter for the built-in DSH provider. Install the archive built from this checkout for Windows support. The npm commands below refer to the upstream release. Try a new Notepad document with the selected DSH model using the [Windows guide](windows.md).
 
 ## Install on macOS
 

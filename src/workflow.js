@@ -53,7 +53,7 @@ function documentStep(replacements) {
   return 'replace-lines ' + JSON.stringify(entries(replacements))
 }
 
-function dialogs(items, path, submit, read) {
+function dialogs(items, path, submit, read, platform) {
   if (!list(items).length || items.length > 6 || !list(path).length) throw new Error('Use 1..6 items and a shared path')
   const button = clean(submit).trim()
   const labels = list(read).map(name => clean(name).trim())
@@ -73,12 +73,12 @@ function dialogs(items, path, submit, read) {
       if (!list(item.fields).length || receipts.has(receipt.toLowerCase())) throw new Error('Each update needs fields and a distinct receipt')
       receipts.add(receipt.toLowerCase())
     }
-    const plan = compile({ op: 'apply', menu: name, path, fields: item.fields }).plan
+    const plan = compile({ op: 'apply', menu: name, path, fields: item.fields }, platform).plan
     return [plan, ...labels.map(label => 'read-field ' + label), 'end-dialog ' + JSON.stringify([button, receipt])]
   }).join('\n')
 }
 
-export function compile(args) {
+export function compile(args, platform) {
   if (args?.op !== 'apply') return args
   const { menu, path, fields, enable, disable, submit, replacements, items, read, ...base } = args
   if (Object.keys(base).some(k => !['op', 'app', 'windowId', 'mode', 'frame', 'query', 'until', 'timeoutMs'].includes(k)) ||
@@ -87,7 +87,7 @@ export function compile(args) {
     if ([menu, fields, enable, disable, replacements, base.until].some(value => value !== undefined)) {
       throw new Error('Use only items, path, submit and optional read for repeated dialogs')
     }
-    return { ...base, op: 'act', plan: dialogs(items, path, submit, read) }
+    return { ...base, op: 'act', plan: dialogs(items, path, submit, read, platform) }
   }
   if (read !== undefined) throw new Error('Use read with items')
   const lines = []
@@ -98,21 +98,19 @@ export function compile(args) {
     targets.add(name)
     return name
   }
-  const edits = []
-  for (const [label, value] of entries(fields)) edits.push('fill ' + unique(label) + ' = ' + value)
-  for (const label of list(enable)) edits.push('check ' + unique(label))
-  for (const label of list(disable)) edits.push('uncheck ' + unique(label))
   if (menu !== undefined) lines.push('menu ' + clean(menu))
-  for (const label of list(path)) {
-    const name = clean(label).trim()
-    if (targets.has(name) || (edits.length && finalAction.test(name)) ||
-        (submit !== undefined && name.toLowerCase() === clean(submit).trim().toLowerCase())) {
-      throw new Error('path runs BEFORE edits. Omit path on visible forms. Use fields, enable or disable for edits and submit for the final button. No input was sent.')
-    }
-    lines.push('find ' + name)
-  }
-  lines.push(...edits)
+  for (const label of list(path)) lines.push('find ' + clean(label))
+  for (const [label, value] of entries(fields)) lines.push('fill ' + unique(label) + ' = ' + value)
+  for (const label of list(enable)) lines.push('check ' + unique(label))
+  for (const label of list(disable)) lines.push('uncheck ' + unique(label))
   if (submit !== undefined) lines.push('submit ' + clean(submit))
+  if (platform === 'windows' && path?.some(label => {
+    const name = label.trim()
+    return targets.has(name) || (targets.size && finalAction.test(name)) ||
+      name.toLowerCase() === submit?.trim().toLowerCase()
+  })) {
+    throw new Error('path runs BEFORE edits. Omit path on visible forms. Use fields, enable or disable for edits and submit for the final button. No input was sent.')
+  }
   if (replacements !== undefined) {
     if (lines.length) throw new Error('Document replacement must be the only workflow')
     lines.push('key cmd+a', documentStep(replacements), 'key cmd+s')

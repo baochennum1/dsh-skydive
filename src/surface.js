@@ -1,11 +1,14 @@
 import { checkboxMatches, describe } from './controls.js'
-import { windowsContains, windowsMatch, windowsTree } from './windows.js'
+import { windowsContains, windowsMatch, windowsSelectionCheck, windowsTree } from './windows.js'
 import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 
 export const treeLimits = Object.freeze({ maxElements: 1200, maxDepth: 32 })
 export const expandedLimits = Object.freeze({ maxElements: 4000, maxDepth: 48 })
 const secure = /AXSecureTextField|AXSecureInput|password(?:field| edit)|密码框/i
+// windowsTree marks protected controls before this pass. Never interpret
+// arbitrary words inside a Notepad document as roles or accessibility flags.
+const windowsSecure = /^(?:[ \t]*- \[[\d/-]+\] )?AXSecure(?:TextField|Input)\b/
 const actionable = /^\s*-?\s*\[([\w.:/-]+)\]\s+/
 const costly = /\b(send|submit|purchase|pay|buy|checkout|delete|remove|trash|erase|confirm|post|publish|transfer|allow|grant|install|subscribe|share|discard|sign in|password|token|secret)\b|发送|提交|支付|购买|删除|移除|确认|转账|授权|发布|分享|密码|密钥|安装|允许/iu
 const transientRead = /NATIVE_ERROR|AXError|Accessibility read .*failed|AXFocusedWindow|error -2520\d|WINDOW_CHANGED: The window changed during AX observation\b/i
@@ -33,18 +36,20 @@ export function indexRows(visible) {
 }
 
 export function summarize(state, image, platform) {
-  const rows = (platform === 'windows' ? windowsTree(state.tree) : state.tree).split('\n')
-  const visible = rows.filter(row => !secure.test(row))
+  const windows = platform === 'windows'
+  const rows = (windows ? windowsTree(state.tree) : state.tree).split('\n')
+  const protectedRow = windows ? windowsSecure : secure
+  const visible = rows.filter(row => !protectedRow.test(row))
   const tree = visible.join('\n')
   const elements = indexRows(visible)
   const bounds = state.windows?.find(w => w.windowId === state.windowId)?.bounds
-  const secureFocus = rows.some(row => secure.test(row) && /\bfocused\b/.test(row))
-  const material = [state.appHandle, state.windowId, state.focusedWindowId, bounds, state.truncated, secureFocus,
+  const secureFocus = rows.some(row => protectedRow.test(row) && /\bfocused\b/.test(windows ? row.split('"', 1)[0] : row))
+  const material = [state.appHandle, state.windowId, state.focusedWindowId, bounds, state.truncated, ...(windows ? [secureFocus] : []),
     state.hasUnreadableElements, tree, image?.attachment?.attachmentId ?? image?.attachmentId]
   const frame = createHash('sha256').update(JSON.stringify(material)).digest('hex').slice(0, 24)
   return { frame, tree, elements, image, bounds, at: performance.now(), time: Date.now(),
     snapshotId: state.snapshotId, focused: state.focusedWindowId,
-    secureFocus, ...(platform === 'windows' && { windows: true }),
+    secureFocus, ...(windows && { windows: true }),
     incomplete: Boolean(state.truncated || state.hasUnreadableElements) }
 }
 
@@ -151,7 +156,7 @@ export function resolve(step, view, target, mode) {
   }
   if (id !== undefined) {
     row = view.elements.get(id)
-    if (!row || /\bdisabled\b/.test(row.split('"', 1)[0])) throw new Error('Missing, ambiguous or disabled element. Observe again.')
+    if (!row || /\bdisabled\b/.test(windows ? row.split('"', 1)[0] : row)) throw new Error('Missing, ambiguous or disabled element. Observe again.')
     if (windows && step.op === 'set' && !/\bvalueWritable=true\b/.test(row.split('"', 1)[0])) {
       throw new Error('Windows control does not expose a writable value')
     }
@@ -229,7 +234,9 @@ export function resolve(step, view, target, mode) {
   const approval = system || (step.op === 'paste' && (windows || /[\n\t]/.test(step.text))) ||
     (windows && step.mods?.includes('alt')) || step.op === 'activate' || keyRisk || costly.test(row?.split(' actions=')[0] ?? '') || costly.test(step.text ?? '') ||
     (!row && ['click', 'hold', 'drag'].includes(step.op))
-  return { op, approval, label: row?.slice(0, 240) ?? '', marker: mode === 'guide' ? marker(step, row, view.bounds) : null }
+  const verifySelection = windows && windowsSelectionCheck(view, step)
+  return { op, approval, label: row?.slice(0, 240) ?? '', marker: mode === 'guide' ? marker(step, row, view.bounds) : null,
+    ...(verifySelection && { verifySelection }) }
 }
 
 // A surface never outlives a single bounded execution.
@@ -238,32 +245,35 @@ export class Surface {
     Object.assign(this, { call, target, signal, metrics, args })
   }
 
-  async read() {
+  get readParams() {
+    const { appHandle, windowId } = this.target
+    return { appHandle, windowId, ...(this.expanded ? expandedLimits : treeLimits),
+      ...(this.args.mode === 'guide' && { details: true }), ...(this.args.includeMenus && { includeMenus: true }) }
+  }
+
+  async read(prefetched) {
     const { appHandle, windowId } = this.target
     const start = performance.now()
-    const { mode, screenOnly, vision } = this.args
+    const { screenOnly, vision } = this.args
     let state = { appHandle, windowId, tree: '' }
     if (!screenOnly) {
-      const details = { ...(mode === 'guide' && { details: true }), ...(this.args.includeMenus && { includeMenus: true }) }
-      if (this.target.first) {
-        state = this.target.first
-        delete this.target.first
-        if (state.truncated) {
-          this.expanded = true
-          state = await retryRead(() => this.call('getState', { appHandle, windowId, ...expandedLimits, ...details }), this.signal)
-        }
-      } else {
-        state = await retryRead(() => this.call('getState', { appHandle, windowId,
-          ...(this.expanded ? expandedLimits : treeLimits), ...details }), this.signal)
-        if (state.truncated && !this.expanded) {
-          // Large web pages often exceed the small default tree. Retry once with
-          // a larger bound so exact-title operations can still be proven unique.
-          this.expanded = true
-          state = await retryRead(() => this.call('getState', { appHandle, windowId, ...expandedLimits, ...details }), this.signal)
-        }
+      const read = () => {
+        if (!prefetched) return this.call('getState', this.readParams)
+        // Consume the first read exactly once. A transient error retries only getState.
+        const first = prefetched
+        prefetched = undefined
+        if (first.error) throw new Error(first.error)
+        return first.state
       }
-      if (state.appHandle !== appHandle || state.windowId !== windowId || !state.snapshotId) {
-        throw new Error('Unexpected observation target')
+      state = this.target.first ?? await retryRead(read, this.signal)
+      delete this.target.first
+      for (;;) {
+        if (state?.appHandle !== appHandle || state.windowId !== windowId || !state.snapshotId) {
+          throw new Error('Unexpected observation target')
+        }
+        if (!state.truncated || this.expanded) break
+        this.expanded = true
+        state = await retryRead(read, this.signal)
       }
     }
     const image = vision || screenOnly ? await retryRead(() => this.call('screenshot', { appHandle, windowId }), this.signal) : undefined

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { command } from '../src/commands.js'
+import { command, grammarFor } from '../src/commands.js'
 import { connect } from '../src/connection.js'
 import { run } from '../src/run.js'
 import { compile } from '../src/workflow.js'
@@ -21,7 +21,7 @@ const scene = [
 ].join('\n')
 const edit = { op: 'apply', fields: [['名称', '项目文档']], enable: ['置顶'], submit: '保存', until: '已保存' }
 const inputs = driver => driver.calls.filter(c => methods.includes(c.method))
-const execute = (driver, args) => run(compile({ mode: 'background', app, timeoutMs: 5, ...args }),
+const execute = (driver, args) => run(compile({ mode: 'background', app, timeoutMs: 5, ...args }, driver.caps.platform),
   driver, AbortSignal.timeout(5000))
 
 function windows({ receipt = true, write = true } = {}) {
@@ -92,11 +92,24 @@ test('a misplaced final button cannot be invoked before fields or toggles', asyn
     assert.throws(() => execute(d, { ...edit, path, submit: undefined }), /submit/)
     assert.equal(d.calls.length, 0)
   }
-  assert.throws(() => compile({ op: 'apply', path: ['完成'], enable: ['置顶'], submit: '完成' }), /submit/)
-  assert.equal(compile({ op: 'apply', path: ['书签', '编辑'], enable: ['置顶'], submit: '保存书签' }).plan,
+  assert.throws(() => compile({ op: 'apply', path: ['完成'], enable: ['置顶'], submit: '完成' }, 'windows'), /submit/)
+  assert.equal(compile({ op: 'apply', path: ['书签', '编辑'], enable: ['置顶'], submit: '保存书签' }, 'windows').plan,
     'find 书签\nfind 编辑\ncheck 置顶\nsubmit 保存书签')
-  assert.equal(compile({ op: 'apply', path: ['保存的项目'], fields: [['名称', '新项目']] }).plan,
+  assert.equal(compile({ op: 'apply', path: ['保存的项目'], fields: [['名称', '新项目']] }, 'windows').plan,
     'find 保存的项目\nfill 名称 = 新项目')
+})
+
+test('Windows path checks and RuntimeId examples do not change macOS workflows', () => {
+  const request = { op: 'apply', path: ['应用'], fields: [['名称', '新项目']], submit: '完成' }
+  const dialogs = { op: 'apply', path: request.path, submit: request.submit,
+    items: [{ menu: '旧项目', fields: request.fields, until: '新项目' }] }
+  for (const platform of [undefined, 'macos']) {
+    assert.equal(compile(request, platform).plan, 'find 应用\nfill 名称 = 新项目\nsubmit 完成')
+    assert.match(compile(dialogs, platform).plan, /^menu 旧项目\nfind 应用\nfill 名称 = 新项目\n/)
+    assert.doesNotMatch(grammarFor(platform), /Windows|42\/123\/-7/)
+  }
+  assert.throws(() => compile(dialogs, 'windows'), /submit/)
+  assert.match(grammarFor('windows'), /42\/123\/-7/)
 })
 
 test('preview and guide preserve real negative desktop offsets and never edit', async () => {

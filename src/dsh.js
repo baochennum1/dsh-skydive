@@ -12,16 +12,18 @@ A checkbox value "1" means on, "0" means off. Only change it if needed. Skip fie
 Do not send, delete, purchase, grant access, handle secrets or change accounts. Stop with done when unsafe, blocked or finished.
 You may emit several label steps in ONE burst even when an earlier step changes the window; each label is resolved from a fresh read. A label that only appears after an earlier step opens a menu or dialog can still be used with find; the engine waits for it. Copy a value that must be read from the window exactly as shown, without guessing. Similar titles such as Current and Previous, Record and Record copy, or Save and Save and publish are different controls; use the exact one the goal names.
 Emit refresh only when you must see content that is not visible yet, such as a code revealed by a click. The engine calls you again with a fresh tree.
-Every command is exactly one line. Never write raw text lines after paste or type and never put a line break inside a command. For several lines of text use one paste-json command with a JSON string, for example paste-json "First line\\nSecond line".
-Examples
+Every command is exactly one line. Never write raw text lines after paste or type and never put a line break inside a command. For several lines of text use one paste-json command with a JSON string, for example paste-json "First line\\nSecond line".`
+
+const examples = `Examples
 fill Title = Blue River
 check Sound
 fill Owner = June
 find Save
 done`
 
-const macDocument = `For a plain-text document with separately selectable paragraphs: send key cmd+a, then either replace-lines [["exact old line","complete new line"],...] for only the changed full lines, or paste-json with the complete new text; then send key cmd+s. Never replace unverified or formatted text.
-Plain-text document
+const macDocument = `For a plain-text document with separately selectable paragraphs: send key cmd+a, then either replace-lines [["exact old line","complete new line"],...] for only the changed full lines, or paste-json with the complete new text; then send key cmd+s. Never replace unverified or formatted text.`
+
+const macExample = `Plain-text document
 key cmd+a
 replace-lines [["Status: Pending","Status: Reviewed"],["Owner: Unassigned","Owner: Mira"]]
 key cmd+s
@@ -29,11 +31,15 @@ done`
 
 function instructions(platform) {
   const windows = 'Windows UI Automation: prefer exact titles. Keep slash-separated IDs intact. Do not use paragraph replacement. ' +
-    'For a whole single-line rewrite of a writable AXTextArea, use one fill or set. The engine reads back and compares the entire value. ' +
+    'For a writable AXTextArea with a unique title, use fill LABEL = VALUE for each requested single-line version in order. ' +
+    'Use the quoted title without quotes. Never repeat a set ID across edits. Each fill resolves the current control and verifies the entire value before continuing. ' +
     'Use check and uncheck ONLY to toggle AXCheckBox. To verify visible text use expect followed by the literal text alone, never check or a second edit.'
-  return [system, platform === 'windows' ? windows : macDocument,
+  const guidance = platform === 'windows' ? [examples, windows] : [macDocument, examples, '', macExample]
+  return [system, ...guidance,
     'Each edit is checked automatically. Never guess an ID, a label or a value that depends on unseen content.',
-    grammarFor(platform)].join('\n')
+    grammarFor(platform), ...(platform === 'windows' ? [
+      'Windows 有标题的可写文档只用 fill 控件标题 = 完整新值，不用 set 编号。连续修改同一文档时，每个版本各用一行 fill，控件标题相同。执行器会逐步回读核对，不必另加 expect。'
+    ] : [])].join('\n')
 }
 
 function planner(ctx, agent, route) {
@@ -68,6 +74,22 @@ export async function ask(ctx, agent, detail, signal) {
 // Values cannot terminate a literal or introduce object-initializer semantics (__proto__).
 function literal(value) {
   return 'JSON.parse(' + JSON.stringify(JSON.stringify(value)) + ')'
+}
+
+// Runs inside one cua_run_code evaluation. Only the read can be retried.
+// Keep the write acknowledgement even when the subsequent observation fails.
+async function writeAndObserve(params, readParams, cua) {
+  const response = await cua({ method: 'setValue', params })
+  if (response?.dispatched !== true) return { response }
+  const start = Date.now()
+  const observation = {}
+  try {
+    observation.state = await cua({ method: 'getState', params: readParams })
+  } catch (error) {
+    observation.error = error?.message || 'Windows readback failed'
+  }
+  observation.ms = Math.max(0, Date.now() - start)
+  return { response, observation }
 }
 
 export function createDriver(ctx, exec, route, retained = new Map()) {
@@ -117,6 +139,18 @@ export function createDriver(ctx, exec, route, retained = new Map()) {
 
   return {
     transport, call,
+    setAndRead: raw ? undefined : async (params, readParams, signal) => {
+      const code = 'inspect(JSON.stringify(await (' + writeAndObserve.toString() + ')(' +
+        literal(params) + ',' + literal(readParams) + ',req=>tools.cua(req))))'
+      try {
+        const pair = await program(code, 'Set Windows control value and read it back', signal)
+        if (typeof pair?.response?.dispatched !== 'boolean') throw new Error('Missing write acknowledgement')
+        return pair
+      } catch (error) {
+        signal.throwIfAborted()
+        throw new Error('The write may have been applied. Observe before retrying. ' + error.message, { cause: error })
+      }
+    },
     async execute(args, signal, stats) {
       const start = performance.now()
       const handle = retained.get(args.app)

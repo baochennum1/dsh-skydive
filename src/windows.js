@@ -53,12 +53,89 @@ function unescapeJson(token) {
 // An unnamed editor or a repeated label cannot be safely rebound by title.
 // A replacement RuntimeId is a new target, even if it echoes the expected text.
 const valueRow = /^\s*- \[[\d/-]+\] AX(\w+)(?: [\w.-]+(?:=[\w.-]+)?)*(?: ("(?:[^"\\]|\\.)*"))? = ("(?:[^"\\]|\\.)*")(?= |$)/u
+
+// A Windows document is usually one UIA Document, including all line breaks.
+// Its identity belongs in the save guard, but not in macOS paragraph output.
+export function windowsDocument(view) {
+  if (view.incomplete || view.secureFocus) return
+  let found
+  for (const [id, row] of view.elements) {
+    if (!row) return
+    if (!/\] AXTextArea\b/.test(row.split('"', 1)[0])) continue
+    const match = valueRow.exec(row)
+    if (found || !match || !/\bvalueWritable=true\b/.test(row.split('"', 1)[0])) return
+    found = JSON.stringify([id, match[2], match[3]])
+  }
+  return found
+}
+
 export function windowsValueCheck(view, id, expected) {
   const before = valueRow.exec(view.elements.get(id))
   return next => {
     if (!before || next.secureFocus || next.incomplete) return false
-    const after = valueRow.exec(next.elements.get(id))
+    const row = next.elements.get(id)
+    if (!row) return false
+    if (before[1] === 'TextArea') {
+      const flags = row.split('"', 1)[0]
+      if (/\bdisabled\b/.test(flags) || !/\bvalueWritable=true\b/.test(flags)) return false
+    }
+    const after = valueRow.exec(row)
     return !!after && after[1] === before[1] && after[2] === before[2] && JSON.parse(after[3]) === expected
+  }
+}
+
+// DSH's Windows AccessibilityText.Format serializes UTF-16 [start,length]
+// after optional quoted metadata. Do not match a fake range in that metadata.
+const selectedRange = /^(?: (?:placeholder|helpText|automationId)="(?:[^"\\]|\\.)*")* selection=\[(\d+),(\d+)\](?: selectedText=("(?:[^"\\]|\\.)*"))?(?= |$)/u
+
+function documentForSelectAll(view) {
+  const documents = [], focused = []
+  for (const row of view.tree.split('\n')) {
+    const id = /^\s*- \[([\d/-]+)\] AXTextArea\b/.exec(row)?.[1]
+    if (id) documents.push(id)
+    if (/\bfocused\b/.test(row.split('"', 1)[0])) focused.push(id)
+  }
+  // Background windows may not report focus. A focused search box, for
+  // example, has its own Ctrl+A semantics and must not select the document.
+  if (!documents.length) return
+  if (focused.length === 1) return focused[0]
+  if (focused.length || documents.length !== 1) throw new Error('Ambiguous Windows document for Ctrl+A')
+  return documents[0]
+}
+
+function selectable(view, id) {
+  if (view.secureFocus || view.incomplete) return
+  const row = view.elements.get(id)
+  if (!row) return
+  const flags = row.split('"', 1)[0]
+  if (/\bdisabled\b/.test(flags) || !/\bselectionWritable=true\b/.test(flags)) return
+  return valueRow.exec(row)
+}
+
+// Verify against a fresh snapshot before allowing subsequent keyboard input.
+export function windowsSelectionCheck(view, step) {
+  const all = step.op === 'key' && step.key === 'a' && step.mods.length === 1 && step.mods[0] === 'control'
+  if (!all && step.op !== 'select') return
+  const id = all ? documentForSelectAll(view) : step.id
+  if (!id) return
+  const before = selectable(view, id)
+  if (!before) throw new Error('Windows selection needs one readable control with a writable selection')
+  const value = JSON.parse(before[3])
+  const text = all ? value : step.text
+  const start = value.indexOf(text)
+  if (!all && (!text || start < 0 || value.lastIndexOf(text) !== start)) {
+    throw new Error('Selection text must occur exactly once in the Windows control')
+  }
+  return next => {
+    const after = selectable(next, id)
+    if (!after || after[1] !== before[1] || after[2] !== before[2] || after[3] !== before[3]) return false
+    // An editor may retain a selection while a different input gains focus.
+    for (const [other, row] of next.elements) {
+      if (!row || (other !== id && /\bfocused\b/.test(row.split('"', 1)[0]))) return false
+    }
+    const range = selectedRange.exec(after.input.slice(after[0].length))
+    return !!range && Number(range[1]) === start && Number(range[2]) === text.length &&
+      (range[3] ?? '""') === JSON.stringify(text)
   }
 }
 

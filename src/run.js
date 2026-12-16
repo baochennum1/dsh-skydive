@@ -2,13 +2,13 @@ import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { isEnd, limits, parsePlan, shortcut } from './commands.js'
 import { connect } from './connection.js'
-import { describe, dialogClosed, hasListItem, locate, menuCommand, postcondition, readField, rebind } from './controls.js'
+import { describe, dialogClosed, documentReplaced, hasListItem, locate, menuCommand, postcondition, readField, rebind } from './controls.js'
 import { replaceLines, visibleParagraphs } from './paragraphs.js'
 import { decode } from './stream.js'
 import { formGoal } from './workflow.js'
 import { evaluateTable, parseTable, validateTable } from './table.js'
 import { contains, grid, publicFrame, resolve, satisfies, Surface } from './surface.js'
-import { windowsContains, windowsMatch, windowsStep } from './windows.js'
+import { windowsContains, windowsDocument, windowsMatch, windowsStep } from './windows.js'
 
 const now = () => performance.now()
 const modes = ['preview', 'guide', 'background', 'drive']
@@ -131,6 +131,7 @@ export async function run(args, driver, signal, stats = metrics()) {
   if (target.windows) return finish({ windows: target.windows, status: args.op === 'windows' ? 'listed' : 'select-window' })
   const { windowId } = target
   const windows = target.caps.platform === 'windows'
+  const documentKey = view => windows ? windowsDocument(view) : visibleParagraphs(view)?.join('\n')
   const surface = new Surface(call, target, signal, stats, args)
   let lastButton, savedText, dialog, edits
   const completed = []
@@ -143,6 +144,11 @@ export async function run(args, driver, signal, stats = metrics()) {
     const frame = publicFrame(view, args.query, prior)
     if (args.includeMenus) return { includeMenus: true, ...frame }
     if (args.query || view.secureFocus) return frame
+    if (windows) {
+      const current = savedText && windowsDocument(view)
+      if (current) frame.saveReadback = savedText === current ? 'unchanged-after-shortcut' : 'changed-after-shortcut'
+      return frame
+    }
     const paragraphs = visibleParagraphs(frame)
     if (!paragraphs) return frame
     const columns = parseTable(paragraphs)?.columns
@@ -222,6 +228,7 @@ export async function run(args, driver, signal, stats = metrics()) {
     stats.localForm = 1
   }
   const seen = new Set()
+  let selectionCheck, waited = false
   for (let round = 0; round < maxRounds; round++) {
     const original = surface.view
     const before = original.frame
@@ -241,7 +248,10 @@ export async function run(args, driver, signal, stats = metrics()) {
       if (isEnd(step)) { end = step.op; break }
       if (trace.length >= limits.lines) throw new Error('Command budget exhausted')
       if (step.op === 'wait' || step.op === 'expect') {
-        if (live && step.op === 'wait') await delay(step.ms, undefined, { signal })
+        if (live && step.op === 'wait') {
+          await delay(step.ms, undefined, { signal })
+          waited = true
+        }
         if (live && step.op === 'expect') {
           if (args.screenOnly) throw new Error('Expect needs accessibility text')
           const recent = !surface.dirty && now() - surface.view.at <= 100
@@ -253,6 +263,11 @@ export async function run(args, driver, signal, stats = metrics()) {
         continue
       }
       checked = false
+      // A wait or an expectation may separate a Windows selection from typing.
+      if (selectionCheck && ['key', 'type', 'paste'].includes(step.op)) {
+        if (waited || now() - surface.view.at > 100) await surface.read()
+        if (!selectionCheck(surface.view)) return result('selection-mismatch')
+      }
       const named = !!step.name
       if (live && surface.dirty && (named || step.changes || step.op === 'menu' || step.op === 'find' || ['key', 'type', 'paste'].includes(step.op))) {
         await surface.read()
@@ -305,6 +320,9 @@ export async function run(args, driver, signal, stats = metrics()) {
           continue
         }
         if (closing && edits.some(edit => locate(edit, surface.view))) return result('value-mismatch')
+        if (windows && live && acted && step.op === 'fill' && documentReplaced(original, surface.view, step.name)) {
+          return result('reobserve')
+        }
         const resolved = locate(step, surface.view)
         if (!resolved) {
           trace.push({ op: step.op, skipped: true })
@@ -340,8 +358,8 @@ export async function run(args, driver, signal, stats = metrics()) {
         step.mods.length === 1 && step.mods[0] === (windows ? 'control' : 'command')
       if (save && mode === 'background' && !stats.dispatched && !args.frame && !args.query &&
           !surface.view.secureFocus && driver.guard?.key?.startsWith('save:')) {
-        const paragraphs = visibleParagraphs(surface.view)
-        if (paragraphs && driver.guard.key === saveKey(paragraphs.join('\n'))) {
+        const current = documentKey(surface.view)
+        if (current !== undefined && driver.guard.key === saveKey(current)) {
           return { ...result('repeat-blocked'), saveReadback: 'repeat-blocked' }
         }
       }
@@ -360,20 +378,40 @@ export async function run(args, driver, signal, stats = metrics()) {
       const verify = edit?.verify ?? ((named || !steps || step.op === 'set') &&
         params.elementId && postcondition(step, surface.view, params.elementId))
       independent &&= !edit && !!verify
-      const response = await call(method, params)
-      stats.inputMs += now() - sent
+      let response, observation
+      if (windows && mode === 'background' && method === 'setValue' && verify &&
+          !args.vision && !args.screenOnly && driver.setAndRead) {
+        signal.throwIfAborted()
+        stats.calls++
+        const pair = await driver.setAndRead(params, surface.readParams, signal)
+        signal.throwIfAborted()
+        response = pair.response
+        observation = pair.observation
+        if (observation) {
+          stats.calls++
+          stats.observeMs += observation.ms
+        }
+      } else {
+        response = await call(method, params)
+      }
+      const inputMs = Math.max(0, now() - sent - (observation?.ms ?? 0))
+      stats.inputMs += inputMs
       if (response?.dispatched !== true) throw new Error('Input was not dispatched')
       if (save && !args.query && !surface.view.secureFocus) {
-        savedText = visibleParagraphs(surface.view)?.join('\n')
+        savedText = documentKey(surface.view)
       } else savedText = undefined
       lastButton = button ? item.name : undefined
       stats.dispatched++
       surface.dirty = true
       acted = true
-      trace.push({ op: step.op, ms: Math.round((now() - sent) * 100) / 100 })
+      trace.push({ op: step.op, ms: Math.round(inputMs * 100) / 100 })
       // UIA can itself focus the target on a background setValue. Continue
       // with a scoped readback, but never chain desktop input across focus.
       if (windows && params.useSystemInput && response.foregroundChanged === true) return resultAfterRefresh('reobserve')
+      selectionCheck = action.verifySelection
+      waited = false
+      const selection = selectionCheck && await surface.read()
+      if (selection && !selectionCheck(selection)) return result('selection-mismatch')
       if (cellClick && !satisfies(await surface.read(), 'activeCell=' + item.name)) return result('selection-mismatch')
       if (closing) {
         const matches = view => dialogClosed(view, closing.name, closing.receipt, dialog.menu)
@@ -384,7 +422,7 @@ export async function run(args, driver, signal, stats = metrics()) {
       }
       // Never wait for a trailing model response or dispatch a queued step after success.
       if (verify || (!steps && args.until)) {
-        const next = await surface.read()
+        const next = selection || await surface.read(observation)
         if (verify && !verify(next)) return result('value-mismatch')
         if (confirmed(next)) return result('matched')
       }
@@ -399,12 +437,13 @@ export async function run(args, driver, signal, stats = metrics()) {
       }
       if (surface.view.frame !== before) {
         if (args.until && confirmed(surface.view)) return result('matched')
+        if (selectionCheck) waited = true
         continue
       }
       return result('no-progress')
     }
     if (args.until) {
-      if (!surface.dirty && matched(surface.view)) return result('matched')
+      if (windows && !surface.dirty && matched(surface.view)) return result('matched')
       if (await surface.poll({ timeout, matches: matched })) return result('matched')
       if (steps || end === 'done') return result('unverified')
     } else {

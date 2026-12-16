@@ -12,9 +12,6 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "demo:windows": "node bench/windows/run.js",
-    "bench:windows": "node bench/windows/run.js --check",
-    "bench:windows:program": "node bench/windows/run.js --check --program",
     "bench:macos": "bash bench/macos.sh",
     "bench:interaction": "FLOW_SUITE=interaction bash bench/online/run.sh",
     "bench:online": "bash bench/online/run.sh",

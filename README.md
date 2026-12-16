@@ -26,9 +26,7 @@ SkyDive 可以在**一次工具调用**里完成动画中的操作，从打开�
 
 本分支通过 DSH 自带的 Windows UI Automation 接口读写控件。安装后可以让 DSH 当前模型在空白记事本里创作一句话，由 SkyDive 输入并回读核对。[试用真实模型](docs/windows.md#用当前模型操作记事本)
 
-双击源码中的 `SkyDive-Windows.cmd` 可以运行离线自测。这个独立表单只检查电脑操作通道，不用来估算在线模型提速。
-
-请从本分支打包安装。下方 npm 0.3.0 的安装命令对应上游版本。[Windows 安装、演示与限制](docs/windows.md)
+请从本分支打包安装。下方 npm 0.3.0 的安装命令对应上游版本。[Windows 安装与使用](docs/windows.md)
 
 ## macOS 安装
 
