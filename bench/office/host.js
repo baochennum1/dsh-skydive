@@ -8,6 +8,7 @@ import { prepareWindow } from '../apps/host.js'
 import { uniqueSaveControl } from '../apps/tasks.js'
 import { measure } from '../online/measure.js'
 import { score } from '../online/report.js'
+import { bindWindows, checkWorkflow } from './checks.js'
 import { grade, officeCase, readItems, request, tasks } from './tasks.js'
 
 export const name = 'office-bench'
@@ -78,9 +79,11 @@ export function apply(ctx) {
   const work = dirname(realpathSync(process.env.DSH_HOME))
   assert.match(work, /^\/private\/tmp\/desktop-apps\.\w+$/)
   assert.equal(realpathSync(process.cwd()), join(work, 'empty'))
+  const checks = process.env.FLOW_OFFICE_CHECKS === '1'
   const route = ctx.agentDefaultModel.currentSelection()
-  assert.equal(route.provider, 'deepseek-official')
-  const repetitions = Number(process.env.FLOW_TRIALS ?? 2)
+  if (checks) ctx.on('llm/stream', () => { throw new Error('No model calls in direct checks') })
+  else assert.equal(route.provider, 'deepseek-official')
+  const repetitions = Number(process.env.FLOW_TRIALS ?? (checks ? 1 : 2))
   assert.ok(Number.isInteger(repetitions) && repetitions >= 1 && repetitions <= 4)
   const selected = process.env.FLOW_ONLY ? [process.env.FLOW_ONLY] : tasks
   assert.ok(selected.every(t => tasks.includes(t)))
@@ -113,8 +116,8 @@ export function apply(ctx) {
   })
   ctx.tools.guard(exec => observer && exec.agent === observer ? undefined : guard(exec, current))
 
-  async function send(name, args) {
-    const { results } = await ctx.tools.execute({ agent: observer, signal: AbortSignal.timeout(30000),
+  async function send(name, args, agent = observer) {
+    const { results } = await ctx.tools.execute({ agent, signal: AbortSignal.timeout(30000),
       calls: [{ type: 'tool-call', name, id: randomUUID(), arguments: JSON.stringify(args) }] })
     const r = results[0].result
     if (r.isError) throw new Error(r.error.message)
@@ -164,8 +167,17 @@ export function apply(ctx) {
       timer = setTimeout(() => agent.cancel({ kind: 'hook', reason: 'trial timeout' }), limits.timeout)
       current = { agent, row, spec, receipt: '__independent_disk_check__', saves: 0, states: new Map(), handles: new Map(),
         selectors: new Map(sides.map(side => [targets[side].selector, side])), start: performance.now() }
-      agent.followup(message)
-      await agent.whenIdle()
+      if (checks) {
+        await checkWorkflow(spec.task, spec.goal, bindWindows(spec, async (side, args) => {
+          row.tools.push('cua_flow')
+          row.ops.push(args.op)
+          return send('cua_flow', { ...args, app: targets[side].selector }, agent)
+        }))
+        row.end = 'completed'
+      } else {
+        agent.followup(message)
+        await agent.whenIdle()
+      }
       row.totalMs = Math.round(performance.now() - current.start)
       clearTimeout(timer)
       const attempts = current.saves
@@ -182,7 +194,12 @@ export function apply(ctx) {
         correct: verdict.correct, attempts, mistakes: Math.max(0, attempts - spec.requiredSaves) +
           Number(!verdict.sourceIntact) + Number(!verdict.preserved),
       }))
-      console.log('TRIAL ' + JSON.stringify(row))
+      if (checks) {
+        console.log('CHECK ' + JSON.stringify({ task: spec.task, pair, pointer, inputs: row.inputs.length,
+          pointerEvents: row.pointerEvents, models: row.models, ops: row.ops, attempts, ...verdict, success: row.success }))
+        assert.equal(row.models, 0)
+        assert.equal(row.success, true, 'Direct check failed independent verification')
+      } else console.log('TRIAL ' + JSON.stringify(row))
     } finally {
       clearTimeout(timer)
       current = observer = undefined
@@ -194,10 +211,10 @@ export function apply(ctx) {
   }
 
   async function main() {
-    console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions, suite: 'office', pointer, workflow, tasks: selected, limits }))
+    if (!checks) console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions, suite: 'office', pointer, workflow, tasks: selected, limits }))
     for (let i = 0; i < repetitions; i++) {
       for (const [j, task] of selected.entries()) {
-        const order = (i + j) % 2 ? ['flow', 'builtin'] : ['builtin', 'flow']
+        const order = checks ? ['flow'] : (i + j) % 2 ? ['flow', 'builtin'] : ['builtin', 'flow']
         for (const group of order) await trial(group, officeCase(task, i), i + 1)
       }
     }

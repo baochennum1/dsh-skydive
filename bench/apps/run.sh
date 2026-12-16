@@ -17,6 +17,9 @@ mkdir -p "$work/empty"
 cat > "$work/test.yml" <<EOF2
 - id: headless-runner
   disabled: true
+EOF2
+if [[ "${FLOW_OFFICE_CHECKS:-0}" != 1 ]]; then
+cat >> "$work/test.yml" <<EOF2
 - id: credentials
   disabled: false
   config:
@@ -25,6 +28,9 @@ cat > "$work/test.yml" <<EOF2
 - id: llm-deepseek
   config:
     reasoningEffort: 'off'
+EOF2
+fi
+cat >> "$work/test.yml" <<EOF2
 - insert:
     - id: computer-use
       name: '@deepseek-ai/dsh-computer-use'

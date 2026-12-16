@@ -4,6 +4,15 @@
 
 已知完整标签时，优先用一次 `apply` 合并导航、填写、勾选和最终按钮。需要读取、等待新控件或跨屏操作时，用一次 `task`，规划器会流式给出完整标签步骤并继续下一轮。`until` 可选，只在有独立结果文字时使用；字段回显或原本可见的标签不能作为回执。真实在线模型的任务用时、成功率和限制见[对照测试](BENCHMARK.md)。
 
+## 版本与本地安装
+
+npm 上的 `dsh-skydive@0.2.0` 早于本仓库的批量对话框、表格计算和指针状态检查。试用开发版时，在本仓库根目录运行以下命令生成本地包，然后在下方安装命令中使用压缩包绝对路径。同一配置只保留一个版本。
+
+```sh
+npm test
+npm pack
+```
+
 ## 安装到 Web
 
 已验证 DSH 0.3.0-rc.2、macOS arm64、Node 22。插件没有额外 npm 运行依赖。需要 DSH 自带的自动电脑操作和已授权的原生服务。
@@ -223,5 +232,7 @@ for await (const frame of flow.frames({ app: 'Example', windowId: '42' }, { dura
   if (frame.tree?.includes('Ready')) break
 }
 ```
+
+`npm run check:office` 在 macOS 上用隔离的 Chrome 和 LibreOffice Writer 实测表格对账、批量修改和跨应用审计。它直接调用插件，不使用在线模型。请保持桌面解锁，并确保 DSH 已获辅助功能权限。若要让真实模型自行选择步骤，使用 `npm run bench:office`，这会消耗在线模型额度。
 
 源码仓库内运行 `npm test` 和 `npm run bench:macos` 可验证功能与本机调度开销。真实在线模型基准会产生模型用量，单独运行，详情见[测试说明](BENCHMARK.md)。长程真实网页任务（必应图片搜索、2048 的 100 分短局和 10000 分长局）使用 `npm run bench:long`，需要 Chrome 和可用的网络；每次运行会创建隔离配置和临时窗口。

@@ -109,3 +109,64 @@ test('paired disk correctness stays distinct from finishing under the tool budge
   assert.equal(result.pairedCorrect.builtin.totalMs.median, 100)
   assert.deepEqual(result.all.builtin.disk, { correct: 2, completed: 8, required: 9, sourceChanged: 0, otherItemsChanged: 0 })
 })
+
+test('desktop checks produce correct requests from observations alone on four variants of each task', async () => {
+  const { checkWorkflow } = await import('../bench/office/checks.js')
+  const { evaluateTable, parseTable } = await import('../src/table.js')
+  const { compile } = await import('../src/workflow.js')
+  const { validate } = await import('../src/run.js')
+  for (const task of tasks) for (let i = 0; i < 4; i++) {
+    const { source, destination, goal } = officeCase(task, i)
+    let writes = 0
+    await checkWorkflow(task, goal, async (side, args) => {
+      validate(compile({ app: 'Demo', ...args }))
+      if (args.op === 'observe') {
+        if (side === 'source') return { table: evaluateTable(parseTable(source.original), args.table) }
+        return { paragraphs: destination.original }
+      }
+      if (side === 'source') {
+        assert.ok(args.read)
+        return { status: 'matched', completed: args.items.map(({ menu }) =>
+          ({ menu, collected: [['网址', source.bookmarks.find(b => b.name === menu).url]] })) }
+      }
+      writes++
+      if (task === 'rollout') {
+        const changed = destination.bookmarks.map(row => {
+          const item = args.items.find(x => x.menu === row.name)
+          return item ? { name: item.fields[0][1], url: item.fields[1][1] } : row
+        })
+        assert.deepEqual(changed, destination.expected)
+        return { status: 'matched', completed: args.items }
+      }
+      const [[before, after]] = args.replacements
+      assert.equal(before, destination.original.join('\n'))
+      assert.equal(after, destination.expected.join('\n'))
+      return { paragraphs: after.split('\n'), saveReadback: 'unchanged-after-shortcut' }
+    })
+    assert.equal(writes, 1)
+  }
+})
+
+test('direct checks only resolve an unambiguous visible fixture after a zero-input selection', async () => {
+  const { bindWindows } = await import('../bench/office/checks.js')
+  const window = { windowId: '42', title: '书签', isOnScreen: true }
+  for (const mode of ['unique', 'ambiguous', 'missing', 'sent']) {
+    const windows = [{ ...window, windowId: 'hidden', isOnScreen: false }, { ...window, title: 'Other' }]
+    if (mode !== 'missing') windows.push(window)
+    if (mode === 'ambiguous') windows.push({ ...window, windowId: 'duplicate' })
+    const calls = []
+    const send = bindWindows(officeCase('audit', 0), async (_, args) => {
+      calls.push(args.windowId)
+      if (args.windowId) return { status: 'matched' }
+      return { status: 'select-window', windows, metrics: { dispatched: mode === 'sent' ? 1 : 0 } }
+    })
+    if (mode === 'unique') {
+      await send('source', { op: 'apply' })
+      await send('source', { op: 'observe' })
+      assert.deepEqual(calls, [undefined, '42', '42'])
+    } else {
+      await assert.rejects(send('source', { op: 'apply' }))
+      assert.deepEqual(calls, [undefined])
+    }
+  }
+})
