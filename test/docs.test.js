@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, posix } from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const read = file => readFileSync(root + file, 'utf8')
+const project = 'https://github.com/howtomakeaname/dsh-skydive/'
+
+function checkLinks(file, packed) {
+  const text = read(file).replace(/^```[^\n]*\n[\s\S]*?^```\s*$/gm, '')
+  const links = text.matchAll(/\]\(([^)\s]+)\)|\b(?:src|href)="([^"]+)"/g)
+  for (const [, markdown, html] of links) {
+    const url = markdown || html
+    const [path, anchor] = decodeURI(url).split('#')
+    const context = file + ' → ' + url
+    let target
+    if (path.startsWith(project + 'blob/main/')) {
+      target = path.slice((project + 'blob/main/').length)
+    } else if (path.startsWith(project + 'actions/workflows/')) {
+      target = '.github/' + path.slice((project + 'actions/').length)
+    } else if (/^https?:/.test(path)) {
+      continue
+    } else {
+      target = path ? posix.join(posix.dirname(file), path) : file
+      if (packed) assert.ok(packed.has(target), 'Not packed: ' + context)
+    }
+    assert.ok(!target.startsWith('../') && existsSync(root + target), context)
+    if (anchor) {
+      const headings = [...read(target).matchAll(/^#+ (.+)$/gm)]
+      assert.ok(headings.some(([, title]) => title.toLowerCase().replaceAll(' ', '-') === anchor), context)
+    }
+  }
+}
+
+test('guide links, headings and images resolve in the checkout', () => {
+  for (const dir of ['', 'docs/', 'bench/']) {
+    for (const file of readdirSync(root + dir, { recursive: Boolean(dir) })) {
+      if (file.endsWith('.md')) checkLinks(dir + file)
+    }
+  }
+})
+
+test('the npm archive contains the DSH bundle and self-contained user guides', t => {
+  const cache = mkdtempSync(join(tmpdir(), 'dsh-pack-'))
+  t.after(() => rmSync(cache, { recursive: true, force: true }))
+  const args = ['pack', '--cache', cache, '--offline', '--dry-run', '--ignore-scripts', '--json']
+  const [archive] = JSON.parse(execFileSync('npm', args, { cwd: root, encoding: 'utf8' }))
+  const packed = new Set(archive.files.map(entry => entry.path))
+  const manifest = JSON.parse(read('package.json'))
+  for (const file of [manifest.main, manifest.icon, manifest.dsh.bundle.patch, 'src/ptc.js', 'SKILL.md',
+    'locale/en.json', 'locale/zh.json', 'profiles/pointer-macos.yml', 'README.md', 'docs/README.en.md']) {
+    assert.ok(packed.has(posix.normalize(file)), file)
+  }
+  for (const file of packed) {
+    assert.doesNotMatch(file, /^(?:test\/|bench\/|\.local\/|\.github\/|docs\/handoff\.md$)/)
+    if (file.endsWith('.md')) checkLinks(file, packed)
+  }
+})
