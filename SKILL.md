@@ -13,6 +13,14 @@ For example, `{"op":"apply","app":"Example","mode":"background","path":["Setting
 For authorized macOS plain-text document edits, use only `replacements` with [old line, new line]
 pairs to select all, preserve other lines, verify and save. Check the correct document first.
 
+For a fully visible delimited document, use `observe` with `table` and exact headings for
+version selection, filtering, differences, ordering and decimal totals. Check the source
+and destination separately. For several rows with identical dialogs, prefer one `apply`
+with shared `path`, `submit` and `items`. Each item needs the full row title in `menu`.
+For reading, provide shared `read` field labels and close each dialog with Cancel or 取消.
+For updates each item needs `fields` and `until` pointing to its new visible row title.
+Check `completed` before continuing. Never retry the entire batch after a partial edit.
+
 Use one `act` for known steps. Include the button and an independent receipt in `until`.
 For example, `{"op":"act","app":"Example","mode":"background","plan":"fill Name = Sam\ncheck Alerts\nfind Apply","until":"Settings saved"}`.
 Check and uncheck use the desired state. Fill verifies each value. Find invokes a unique match.

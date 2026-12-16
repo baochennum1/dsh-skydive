@@ -24,6 +24,40 @@ function unique(view, name, roles) {
   return match
 }
 
+export function menuCommand(view, label) {
+  if (view.incomplete || view.secureFocus) return
+  const hits = []
+  for (const row of view.elements.values()) {
+    if (!row) return
+    const match = /^\s*-?\s*\[([\w.:-]+)\] AXMenuItem\b[^"]*("(?:[^"\\]|\\.)+")/u.exec(row)
+    if (!match) continue
+    const title = JSON.parse(match[2])
+    if (title === label || title.replace(/\s*\([a-z]\)$/i, '') === label) hits.push(match[1])
+  }
+  if (hits.length === 1) return { op: 'invoke', id: hits[0] }
+}
+
+export function readField(view, name) {
+  const field = unique(view, name, ['TextField'])
+  if (view.secureFocus || field?.value === undefined) throw new Error('Need one readable text field in a complete tree')
+  return field.value
+}
+
+export function hasListItem(view, name) {
+  const title = JSON.stringify(name)
+  return view.tree.split('\n').some(row =>
+    /^\s*-?\s*(?:\[[\w.:-]+\] )?AX(?:Row|StaticText|Heading|ListItem)\b/.test(row) &&
+    row.startsWith(title, row.indexOf('"')))
+}
+
+export function dialogClosed(view, button, receipt, name) {
+  if (view.incomplete || view.secureFocus || !view.elements.size) return false
+  for (const row of view.elements.values()) {
+    if (!row || (/\] AXButton\b/.test(row) && row.includes(JSON.stringify(button)))) return false
+  }
+  return hasListItem(view, receipt ?? name)
+}
+
 export function locate(step, view) {
   if (step.op === 'save') {
     const button = unique(view, step.name, ['Button'])

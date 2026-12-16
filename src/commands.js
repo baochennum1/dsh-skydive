@@ -103,6 +103,9 @@ export function command(line) {
     case 'expect': case 'menu': case 'find':
       if (!text().trim()) invalid()
       return { op, text: text().trim() }
+    case 'submit':
+      if (!text().trim()) invalid()
+      return { op: 'save', name: text().trim() }
     case 'check': case 'uncheck':
       if (!text().trim()) invalid()
       return { op, name: text().trim() }
@@ -129,7 +132,37 @@ export function parsePlan(input) {
   if (typeof input !== 'string' || input.length > limits.total) throw new Error('Invalid plan length')
   const lines = input.split(/\r?\n/u).filter(s => s.trim())
   if (!lines.length || lines.length > limits.lines) throw new Error('Expected 1..32 commands')
-  const steps = lines.map(command)
+  // Dialog boundaries belong to complete plans only. Streaming planners
+  // cannot add a field capture or start another item before validation.
+  const steps = lines.map(line => {
+    if (!line.startsWith('end-dialog ') && !line.startsWith('read-field ')) return command(line)
+    const literal = s => typeof s === 'string' && s.trim() && !/[\x00-\x1f\x7f\u2028\u2029]/u.test(s)
+    if (line.length > limits.line || !literal(line)) throw new Error('Invalid dialog step')
+    if (line.startsWith('read-field ')) {
+      const name = line.slice(11).trim()
+      if (!name) throw new Error('Expected field label')
+      return { op: 'read-field', name }
+    }
+    const pair = JSON.parse(line.slice(11))
+    if (!Array.isArray(pair) || pair.length !== 2 || !literal(pair[0]) ||
+      (pair[1] !== null && !literal(pair[1]))) throw new Error('Invalid dialog boundary')
+    return { op: 'save', name: pair[0], receipt: pair[1] }
+  })
+  if (steps.some(s => s.op === 'read-field' || s.receipt !== undefined)) {
+    const invalid = () => { throw new Error('Expected complete, separate dialog plans') }
+    const reading = steps.some(s => s.op === 'read-field')
+    let i = 0, count = 0
+    while (i < steps.length) {
+      if (++count > 6 || steps[i++]?.op !== 'menu' || steps[i]?.op !== 'find') invalid()
+      while (steps[i]?.op === 'find') i++
+      const action = reading ? 'read-field' : 'fill'
+      if (steps[i]?.op !== action) invalid()
+      while (steps[i]?.op === action) i++
+      const last = steps[i++]
+      if (last?.op !== 'save' || (reading ? last.receipt !== null || !/^(cancel|取消)$/i.test(last.name)
+        : !last.receipt)) invalid()
+    }
+  }
   if (steps.slice(0, -1).some(isEnd)) throw new Error('Commands after end of burst')
   return steps
 }

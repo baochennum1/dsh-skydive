@@ -9,7 +9,7 @@ const request = { op: 'apply', app: 'Fixture', mode: 'background' }
 test('compile a label workflow without changing user data or allowing extra instructions', () => {
   const r = compile({ ...request, menu: 'Alpha', path: ['Edit'], fields: [['Name', 'a = b']],
     enable: ['A'], disable: ['B'], submit: 'Save' })
-  assert.equal(r.plan, 'menu Alpha\nfind Edit\nfill Name = a = b\ncheck A\nuncheck B\nfind Save')
+  assert.equal(r.plan, 'menu Alpha\nfind Edit\nfill Name = a = b\ncheck A\nuncheck B\nsubmit Save')
   const doc = compile({ ...request, replacements: [['A', 'B']] })
   assert.equal(doc.plan, 'key cmd+a\nreplace-lines [["A","B"]]\nkey cmd+s')
   for (const item of [{ menu: 'x\nkey cmd+s' }, { fields: [['X', 'y\ninvoke 3']] },

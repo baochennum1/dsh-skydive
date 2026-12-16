@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { isEnd, limits, parsePlan, shortcut } from './commands.js'
 import { connect } from './connection.js'
-import { describe, locate, postcondition, rebind } from './controls.js'
+import { describe, dialogClosed, hasListItem, locate, menuCommand, postcondition, readField, rebind } from './controls.js'
 import { replaceLines, visibleParagraphs } from './paragraphs.js'
 import { decode } from './stream.js'
 import { formGoal } from './workflow.js'
@@ -58,7 +58,8 @@ export function validate(args) {
   }
   if ((args.op === 'task') !== (args.goal !== undefined)) throw new Error('Only task requires goal')
   if ((args.op === 'act') !== (args.plan !== undefined)) throw new Error('act requires plan. For task omit plan and use goal.')
-  if (args.op === 'act') parsePlan(args.plan)
+  if (args.op === 'act' && parsePlan(args.plan).some(step => step.receipt !== undefined) &&
+      (args.until || args.mode === 'drive' || args.screenOnly)) throw new Error('Use per-item receipts and background mode for dialogs')
   if ((args.rounds ?? 1) > 1 && args.op !== 'task') throw new Error('Multiple rounds require a task')
 }
 
@@ -117,7 +118,8 @@ export async function run(args, driver, signal, stats = metrics()) {
   if (target.windows) return finish({ windows: target.windows, status: args.op === 'windows' ? 'listed' : 'select-window' })
   const { windowId } = target
   const surface = new Surface(call, target, signal, stats, args)
-  let lastButton, savedText
+  let lastButton, savedText, dialog, edits
+  const completed = []
   const readback = (view, prior) => {
     if (args.table) {
       if (view.secureFocus || view.incomplete) throw new Error('Incomplete or protected table')
@@ -138,7 +140,7 @@ export async function run(args, driver, signal, stats = metrics()) {
       driver.guard.key = lastButton ? buttonKey(surface.view.frame, lastButton) : null
     }
     if (!surface.dirty && status !== 'stale') driver.snapshot?.put(target, surface.view)
-    return finish({ status, windowId, ...readback(surface.view, prior) })
+    return finish({ status, windowId, ...(completed.length && { completed }), ...readback(surface.view, prior) })
   }
   const timeout = args.timeoutMs ?? (args.op === 'watch' ? 3000 : 800)
 
@@ -171,6 +173,24 @@ export async function run(args, driver, signal, stats = metrics()) {
   // A planner task may mention a label that is already visible; let the planner
   // confirm the goal instead of treating that label as proof of completion.
   if (args.until && !planner && (submission ? confirmed(initial) : contains(initial.tree, args.until))) return result('matched')
+  const batch = steps?.some(step => step.receipt !== undefined)
+  if (batch) {
+    const ids = new Set()
+    for (const step of steps) {
+      if (step.op === 'menu') {
+        if (!hasListItem(initial, step.text)) throw new Error('Need an exact visible row title for each menu')
+        const id = resolve(step, initial, target, mode).op.params.elementId
+        if (ids.has(id)) throw new Error('Dialog items must resolve to different menu buttons')
+        ids.add(id)
+      }
+      if (step.receipt && hasListItem(initial, step.receipt)) throw new Error('Dialog receipt already visible. Inspect before retrying.')
+    }
+    if (!live) {
+      for (const step of steps) trace.push({ op: step.op, preview: step, deferred: step.op !== 'menu',
+        ...(mode === 'guide' && step.op === 'menu' && { marker: resolve(step, initial, target, mode).marker }) })
+      return result(mode)
+    }
+  }
   if (form) {
     for (const step of form) locate(step, initial)
     stats.localForm = 1
@@ -224,6 +244,18 @@ export async function run(args, driver, signal, stats = metrics()) {
         used.add(step.id)
         step = rebound
       } else if (step.id) used.add(step.id)
+      if (batch && step.op === 'menu') {
+        if (!hasListItem(surface.view, step.text)) return result('reobserve')
+        dialog = { menu: step.text, collected: [] }
+        edits = []
+      }
+      if (batch && step.op === 'find') {
+        const command = menuCommand(surface.view, step.text)
+        if (!command) throw new Error('Need one exact menu command in a complete tree')
+        step = command
+      }
+      if (batch && step.op === 'fill') edits.push(step)
+      const closing = step.receipt !== undefined ? step : undefined
       let edit
       if (step.changes) {
         if (!live) {
@@ -237,6 +269,12 @@ export async function run(args, driver, signal, stats = metrics()) {
         if (live && acted && !contains(surface.view.tree, step.name)) {
           await surface.poll({ until: step.name, timeout })
         }
+        if (step.op === 'read-field') {
+          dialog.collected.push([step.name, readField(surface.view, step.name)])
+          trace.push({ op: step.op })
+          continue
+        }
+        if (closing && edits.some(edit => locate(edit, surface.view))) return result('value-mismatch')
         const resolved = locate(step, surface.view)
         if (!resolved) {
           trace.push({ op: step.op, skipped: true })
@@ -289,6 +327,13 @@ export async function run(args, driver, signal, stats = metrics()) {
       surface.dirty = true
       acted = true
       trace.push({ op: step.op, ms: Math.round((now() - sent) * 100) / 100 })
+      if (closing) {
+        const matches = view => dialogClosed(view, closing.name, closing.receipt, dialog.menu)
+        if (!await surface.poll({ matches, timeout })) return result('unverified')
+        completed.push(dialog)
+        checked = true
+        continue
+      }
       // Never wait for a trailing model response or dispatch a queued step after success.
       if (verify || (!steps && args.until)) {
         const next = await surface.read()
@@ -300,6 +345,7 @@ export async function run(args, driver, signal, stats = metrics()) {
     if (!steps && end === 'refresh' && round + 1 < maxRounds) {
       // A refresh means the planner needs a new tree. Wait briefly for the frame
       // to change, then plan again instead of burning the full receipt timeout.
+      if (surface.dirty) await surface.read()
       if (surface.view.frame === before) {
         await surface.poll({ frame: before, timeout: Math.min(timeout, 500) })
       }
