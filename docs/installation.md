@@ -4,6 +4,8 @@
 
 ## 选择版本
 
+使用 Windows 11 x64 时请先读 [Windows 本地版指南](windows.md)。该适配随本分支源码和本地打包文件提供。下面的 npm 安装步骤适用于上游 macOS 版本。
+
 已验证的环境为 macOS arm64、DeepSeek Harness 0.3.0-rc.2、Node.js 22。插件通过 DSH 内置的电脑操作服务工作，无额外 npm 运行依赖。先确认系统已允许 DSH 使用辅助功能。只有需要截图时才需要屏幕录制权限。
 
 | 功能 | npm 0.2.0 | npm 0.3.0 |

@@ -1,6 +1,8 @@
+import { windowsValueCheck } from './windows.js'
+
 // Only use a provider's structured role, quoted title and current value for rebinding.
 // Never match a value, a placeholder, or an action name as the title of another field.
-const control = /^\s*-?\s*\[([\w.:-]+)\]\s+AX(TextField|TextArea|CheckBox|Button)\s+((?:[\w.-]+(?:=[\w.-]+)?\s+)*)("(?:[^"\\]|\\.)+")(?: = ("(?:[^"\\]|\\.)*"))?(?=\s|$)/u
+const control = /^\s*-?\s*\[([\w.:/-]+)\]\s+AX(TextField|TextArea|CheckBox|Button)\s+((?:[\w.-]+(?:=[\w.-]+)?\s+)*)("(?:[^"\\]|\\.)+")(?: = ("(?:[^"\\]|\\.)*"))?(?=\s|$)/u
 
 export function describe(row) {
   const m = control.exec(row)
@@ -29,7 +31,7 @@ export function menuCommand(view, label) {
   const hits = []
   for (const row of view.elements.values()) {
     if (!row) return
-    const match = /^\s*-?\s*\[([\w.:-]+)\] AXMenuItem\b[^"]*("(?:[^"\\]|\\.)+")/u.exec(row)
+    const match = /^\s*-?\s*\[([\w.:/-]+)\] AXMenuItem\b(?: [\w.-]+(?:=[\w.-]+)?)* ("(?:[^"\\]|\\.)+")/u.exec(row)
     if (!match) continue
     const title = JSON.parse(match[2])
     if (title === label || title.replace(/\s*\([a-z]\)$/i, '') === label) hits.push(match[1])
@@ -46,7 +48,7 @@ export function readField(view, name) {
 export function hasListItem(view, name) {
   const title = JSON.stringify(name)
   return view.tree.split('\n').some(row =>
-    /^\s*-?\s*(?:\[[\w.:-]+\] )?AX(?:Row|StaticText|Heading|ListItem)\b/.test(row) &&
+    /^\s*-?\s*(?:\[[\w.:/-]+\] )?AX(?:Row|StaticText|Heading|ListItem)\b/.test(row) &&
     row.startsWith(title, row.indexOf('"')))
 }
 
@@ -88,7 +90,10 @@ export function rebind(step, original, latest) {
 
 export function postcondition(step, view, id) {
   const item = describe(view.elements.get(id))
-  if (!item || !unique(view, item.name, [item.role])) return
+  if (!item || !unique(view, item.name, [item.role])) {
+    if (view.windows && step.op === 'set') return windowsValueCheck(view, id, step.text)
+    return
+  }
   let value
   if (step.op === 'set' && ['TextField', 'TextArea'].includes(item.role)) value = step.text
   else if (item.role === 'CheckBox' && ['0', '1'].includes(item.value)) value = item.value === '1' ? '0' : '1'

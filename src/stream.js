@@ -42,7 +42,11 @@ export async function* decode(chunks, signal) {
       case 'tool-call-delta':
         throw new Error('Planner may only emit commands')
       case 'finish':
-        if (chunk.reason.kind !== 'stop') throw new Error('Planner stopped: ' + chunk.reason.kind)
+        if (chunk.reason.kind !== 'stop') {
+          // Preserve actionable DSH status, never raw provider messages or request data.
+          const signIn = chunk.reason.failure?.code === 'ACCOUNT_SIGN_IN_REQUIRED'
+          throw new Error('Planner stopped: ' + chunk.reason.kind + (signIn ? ' (ACCOUNT_SIGN_IN_REQUIRED)' : ''))
+        }
         stopped = true
         break
     }

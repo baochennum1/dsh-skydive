@@ -11,12 +11,12 @@ export const workflowOptions = {
     } } },
   read: labels('apply items only. Read these exact text field labels in each dialog, then submit Cancel. Returns collected values.'),
   menu: { type: 'string', description: 'apply only. Open a unique popup/menu button containing this item name.' },
-  path: labels('apply only. Invoke unique labels in order, for example a settings page or menu command.'),
+  path: labels('apply only. Optional navigation BEFORE edits. Omit on a visible form. Do not put fields, checkboxes or the final button here.'),
   fields: pairs('apply only. Exact [field label, value] pairs. Read back each write.'),
   enable: labels('apply only. Checkbox labels to turn on.'),
   disable: labels('apply only. Checkbox labels to turn off.'),
-  submit: { type: 'string', description: 'apply only. Final button label. Use until for independent receipt text.' },
-  replacements: pairs('apply only. Plain-text document [exact old line, new line] pairs. Select all, preserve other lines, verify and save with Cmd+S after approval.'),
+  submit: { type: 'string', description: 'apply only. Exact final button title, e.g. Save. Invoked once after all edits. Use until for independent receipt text.' },
+  replacements: pairs('macOS apply only. Plain-text document [exact old line, new line] pairs. Select all, preserve other lines, verify and save with Cmd+S after approval.'),
 }
 
 const clean = text => {
@@ -34,6 +34,11 @@ const entries = pairs => list(pairs).map(pair => {
   if (!Array.isArray(pair) || pair.length !== 2) throw new Error('Expected a pair of literal strings')
   return pair.map(clean)
 })
+
+// A misplaced submit in path would dispatch before the very first edit.
+// Reject the ambiguous request before any UI calls. Do not infer permission
+// to rearrange a save, submit or publish action supplied as navigation.
+const finalAction = /^(?:save(?: changes| bookmark| file)?|submit|publish|send|apply|保存(?:书签|更改|修改|文件)?|提交|发布|发送|应用)(?:\s*\(&?[a-z]\))?$/iu
 
 // Models sometimes return a single before/after document pair. Keep its
 // positional meaning: unordered line substitutions could edit a different file.
@@ -93,11 +98,20 @@ export function compile(args) {
     targets.add(name)
     return name
   }
+  const edits = []
+  for (const [label, value] of entries(fields)) edits.push('fill ' + unique(label) + ' = ' + value)
+  for (const label of list(enable)) edits.push('check ' + unique(label))
+  for (const label of list(disable)) edits.push('uncheck ' + unique(label))
   if (menu !== undefined) lines.push('menu ' + clean(menu))
-  for (const label of list(path)) lines.push('find ' + clean(label))
-  for (const [label, value] of entries(fields)) lines.push('fill ' + unique(label) + ' = ' + value)
-  for (const label of list(enable)) lines.push('check ' + unique(label))
-  for (const label of list(disable)) lines.push('uncheck ' + unique(label))
+  for (const label of list(path)) {
+    const name = clean(label).trim()
+    if (targets.has(name) || (edits.length && finalAction.test(name)) ||
+        (submit !== undefined && name.toLowerCase() === clean(submit).trim().toLowerCase())) {
+      throw new Error('path runs BEFORE edits. Omit path on visible forms. Use fields, enable or disable for edits and submit for the final button. No input was sent.')
+    }
+    lines.push('find ' + name)
+  }
+  lines.push(...edits)
   if (submit !== undefined) lines.push('submit ' + clean(submit))
   if (replacements !== undefined) {
     if (lines.length) throw new Error('Document replacement must be the only workflow')

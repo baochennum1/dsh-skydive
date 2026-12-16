@@ -115,6 +115,25 @@ test('stream uses active DSH route and independent confirmation, scoped to one a
   assert.equal((await h.call({ op: 'history' }, { agent: {} })).runs.length, 0)
 })
 
+for (const raw of [true, false]) {
+  test('Windows planner and full RuntimeIds survive ' + (raw ? 'cua' : 'cua_run_code'), async () => {
+    const h = harness({ raw, planner: async function* () { yield output('find 完成\ndone\n'); yield finish } })
+    Object.assign(h.d.caps, { platform: 'windows', keyboard: ['window'] })
+    h.d.tree = '- [7/400/-2] Button "完成" patterns=["Invoke"]'
+    const app = 'C:\\文档 测试\\Editor.exe'
+    const r = await h.call({ op: 'task', app, mode: 'background', goal: '完成这项工作' })
+    assert.equal(r.status, 'dispatched')
+    assert.equal(h.d.calls.find(c => c.method === 'invoke').params.elementId, '7/400/-2')
+    assert.equal(h.d.calls.find(c => c.method === 'getApp').params.selector, app)
+    assert.match(h.requests[0].system, /Windows UI Automation/)
+    assert.match(h.requests[0].system, /check and uncheck ONLY to toggle AXCheckBox/)
+    assert.doesNotMatch(h.requests[0].system, /cmd\+|replace-lines/)
+    const one = await h.call({ op: 'act', app, mode: 'background', windowId: 'main', frame: r.frame, plan: 'invoke 7/400/-2' })
+    assert.equal(one.status, 'dispatched')
+    if (!raw) assert.equal(one.metrics.combined, 1)
+  })
+}
+
 test('fail closed on absent tool, unavailable approval and remote target', async () => {
   const h = harness()
   const op = { op: 'act', app: 'Fixture', plan: 'click 100 200', mode: 'background' }

@@ -8,6 +8,12 @@ const finish = { type: 'finish', reason: { kind: 'stop' } }
 const signal = new AbortController().signal
 const read = chunks => Array.fromAsync(decode(chunks, signal))
 
+test('planner reports missing account access without exposing the provider response', async () => {
+  const failure = { code: 'ACCOUNT_SIGN_IN_REQUIRED', message: 'private provider detail' }
+  await assert.rejects(read([{ type: 'finish', reason: { kind: 'error', failure } }]),
+    { message: 'Planner stopped: error (ACCOUNT_SIGN_IN_REQUIRED)' })
+})
+
 test('coordinates, modifiers, literal data, full-plan validation', () => {
   assert.deepEqual(command('click 0 999 right'), { op: 'click', x: 0, y: 999, kind: 'right' })
   assert.deepEqual(command('key Cmd+shift+T'), { op: 'key', key: 't', mods: ['command', 'shift'] })

@@ -1,13 +1,14 @@
 import { checkboxMatches, describe } from './controls.js'
+import { windowsContains, windowsMatch, windowsTree } from './windows.js'
 import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 
 export const treeLimits = Object.freeze({ maxElements: 1200, maxDepth: 32 })
 export const expandedLimits = Object.freeze({ maxElements: 4000, maxDepth: 48 })
 const secure = /AXSecureTextField|AXSecureInput|password(?:field| edit)|密码框/i
-const actionable = /^\s*-?\s*\[([\w.:-]+)\]\s+/
+const actionable = /^\s*-?\s*\[([\w.:/-]+)\]\s+/
 const costly = /\b(send|submit|purchase|pay|buy|checkout|delete|remove|trash|erase|confirm|post|publish|transfer|allow|grant|install|subscribe|share|discard|sign in|password|token|secret)\b|发送|提交|支付|购买|删除|移除|确认|转账|授权|发布|分享|密码|密钥|安装|允许/iu
-const transientRead = /NATIVE_ERROR|AXError|Accessibility read .*failed|AXFocusedWindow|error -2520\d/i
+const transientRead = /NATIVE_ERROR|AXError|Accessibility read .*failed|AXFocusedWindow|error -2520\d|WINDOW_CHANGED: The window changed during AX observation\b/i
 
 // Reads are idempotent, so a transient accessibility failure can be retried.
 // Never apply this to input calls: a timed-out input may already have landed.
@@ -31,18 +32,19 @@ export function indexRows(visible) {
   return elements
 }
 
-export function summarize(state, image) {
-  const rows = state.tree.split('\n')
+export function summarize(state, image, platform) {
+  const rows = (platform === 'windows' ? windowsTree(state.tree) : state.tree).split('\n')
   const visible = rows.filter(row => !secure.test(row))
   const tree = visible.join('\n')
   const elements = indexRows(visible)
   const bounds = state.windows?.find(w => w.windowId === state.windowId)?.bounds
-  const material = [state.appHandle, state.windowId, state.focusedWindowId, bounds, state.truncated,
+  const secureFocus = rows.some(row => secure.test(row) && /\bfocused\b/.test(row))
+  const material = [state.appHandle, state.windowId, state.focusedWindowId, bounds, state.truncated, secureFocus,
     state.hasUnreadableElements, tree, image?.attachment?.attachmentId ?? image?.attachmentId]
   const frame = createHash('sha256').update(JSON.stringify(material)).digest('hex').slice(0, 24)
   return { frame, tree, elements, image, bounds, at: performance.now(), time: Date.now(),
     snapshotId: state.snapshotId, focused: state.focusedWindowId,
-    secureFocus: rows.some(row => secure.test(row) && /\bfocused\b/.test(row)),
+    secureFocus, ...(platform === 'windows' && { windows: true }),
     incomplete: Boolean(state.truncated || state.hasUnreadableElements) }
 }
 
@@ -97,7 +99,8 @@ export function satisfies(view, assertion) {
     const selection = grid(view)
     return !!(cell && selection?.gridFocused && selection.activeCell === cell.toUpperCase())
   }
-  return checkboxMatches(view, assertion) ?? contains(view.tree, assertion)
+  return checkboxMatches(view, assertion) ??
+    (view.windows ? windowsContains(view.tree, assertion) : contains(view.tree, assertion))
 }
 
 export function contains(text, query) {
@@ -121,13 +124,20 @@ export function resolve(step, view, target, mode) {
   const { appHandle, windowId, caps } = target
   const scope = { appHandle, windowId }
   const drive = mode === 'drive'
+  const windows = caps.platform === 'windows'
   let row, id = step.id
-  if (step.op === 'menu') {
+  if (windows && ['find', 'menu'].includes(step.op)) {
+    const hits = [...view.elements].filter(([, label]) => label && windowsMatch(label, step))
+    if (view.incomplete || [...view.elements.values()].includes(null) || hits.length !== 1) {
+      throw new Error('Need one unambiguous Windows control title in a complete window tree')
+    }
+    id = hits[0][0]
+  } else if (step.op === 'menu') {
     const hits = [...view.elements].filter(([, label]) => label && /\] AX(?:PopUp|Menu)Button\b/.test(label) && contains(label, step.text))
     if (view.incomplete || hits.length !== 1) throw new Error('Expected a single matching popup button')
     id = hits[0][0]
   }
-  if (step.op === 'find') {
+  if (!windows && step.op === 'find') {
     const hits = [...view.elements].filter(([, label]) => label &&
       !/^\s*-?\s*\[[^\]]+\] AX(?:StaticText|Heading|Group|Window|WebArea)\b/.test(label) && contains(label, step.text))
     // Prefer a unique full title over longer alternatives. Only disambiguate when
@@ -141,15 +151,24 @@ export function resolve(step, view, target, mode) {
   }
   if (id !== undefined) {
     row = view.elements.get(id)
-    if (!row || /\bdisabled\b/.test(row)) throw new Error('Missing, ambiguous or disabled element. Observe again.')
+    if (!row || /\bdisabled\b/.test(row.split('"', 1)[0])) throw new Error('Missing, ambiguous or disabled element. Observe again.')
+    if (windows && step.op === 'set' && !/\bvalueWritable=true\b/.test(row.split('"', 1)[0])) {
+      throw new Error('Windows control does not expose a writable value')
+    }
   }
   const element = { snapshotId: view.snapshotId, elementId: id }
   const point = { x: step.x, y: step.y, relative: true }
   let method, params
   switch (step.op) {
     case 'invoke': case 'menu': case 'find':
-      method = 'invoke'
-      params = element
+      if (windows && /\] AXMenuButton\b/.test(row.split('"', 1)[0])) {
+        if (!row.split('"', 1)[0].includes(' expanded=false')) throw new Error('Menu already open. Observe again.')
+        method = 'performAction'
+        params = { ...element, action: 'ExpandCollapse.Expand' }
+      } else {
+        method = 'invoke'
+        params = element
+      }
       break
     case 'show':
       method = 'show'
@@ -207,7 +226,8 @@ export function resolve(step, view, target, mode) {
   const op = { method, params: { ...scope, ...params, ...(system && { useSystemInput: true }) } }
   const keyRisk = step.op === 'key' && (['return', 'enter', 'delete', 'forwarddelete', 'backspace', 'space'].includes(step.key) ||
     step.mods.some(m => ['control', 'command', 'win'].includes(m)) && !['a', 'c', 'f', 'l', 't', 'tab'].includes(step.key))
-  const approval = system || (step.op === 'paste' && /[\n\t]/.test(step.text)) || step.op === 'activate' || keyRisk || costly.test(row?.split(' actions=')[0] ?? '') || costly.test(step.text ?? '') ||
+  const approval = system || (step.op === 'paste' && (windows || /[\n\t]/.test(step.text))) ||
+    (windows && step.mods?.includes('alt')) || step.op === 'activate' || keyRisk || costly.test(row?.split(' actions=')[0] ?? '') || costly.test(step.text ?? '') ||
     (!row && ['click', 'hold', 'drag'].includes(step.op))
   return { op, approval, label: row?.slice(0, 240) ?? '', marker: mode === 'guide' ? marker(step, row, view.bounds) : null }
 }
@@ -247,7 +267,7 @@ export class Surface {
       }
     }
     const image = vision || screenOnly ? await retryRead(() => this.call('screenshot', { appHandle, windowId }), this.signal) : undefined
-    const next = summarize(state, image)
+    const next = summarize(state, image, this.target.caps.platform)
     this.metrics.reads++
     this.metrics.observeMs += performance.now() - start
     if (this.view?.frame === next.frame) this.metrics.unchanged++
@@ -261,7 +281,8 @@ export class Surface {
     let pause = 35
     for (;;) {
       const view = await this.read()
-      if (matches ? matches(view) : assertion ? satisfies(view, assertion) : until ? contains(view.tree, until) : view.frame !== frame) return true
+      if (matches ? matches(view) : assertion ? satisfies(view, assertion) :
+        until ? (view.windows ? windowsContains(view.tree, until) : contains(view.tree, until)) : view.frame !== frame) return true
       const left = deadline - performance.now()
       if (left <= 0) return false
       await delay(Math.min(left, pause), undefined, { signal: this.signal })

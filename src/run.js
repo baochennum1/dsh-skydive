@@ -8,6 +8,7 @@ import { decode } from './stream.js'
 import { formGoal } from './workflow.js'
 import { evaluateTable, parseTable, validateTable } from './table.js'
 import { contains, grid, publicFrame, resolve, satisfies, Surface } from './surface.js'
+import { windowsContains, windowsMatch, windowsStep } from './windows.js'
 
 const now = () => performance.now()
 const modes = ['preview', 'guide', 'background', 'drive']
@@ -20,16 +21,16 @@ const passive = new Set(['done', 'refresh', 'wait', 'expect', 'show'])
 // refresh) must be confirmed by text outside editable controls. Planner steps
 // are not known up front, so any final receipt for a planner task needs the
 // same independent evidence. A lone typed value may still confirm itself.
-function submits(steps) {
+function submits(steps, windows) {
   if (!steps) return true
   const actions = steps.filter(step => !passive.has(step.op))
   const last = actions.at(-1)
   if (!last) return false
   if (last.op === 'key') {
     if (['return', 'enter'].includes(last.key)) return true
-    if (last.mods?.includes('command') && ['s', 'return', 'enter'].includes(last.key)) return true
+    if ((last.mods?.includes('command') || windows && last.mods?.includes('control')) && last.key === 's') return true
   }
-  return actions.length > 1 && triggers.has(last.op)
+  return (actions.length > 1 || windows) && triggers.has(last.op)
 }
 
 export function validate(args) {
@@ -129,6 +130,7 @@ export async function run(args, driver, signal, stats = metrics()) {
   if (args.op === 'apps') return finish({ apps: target.apps })
   if (target.windows) return finish({ windows: target.windows, status: args.op === 'windows' ? 'listed' : 'select-window' })
   const { windowId } = target
+  const windows = target.caps.platform === 'windows'
   const surface = new Surface(call, target, signal, stats, args)
   let lastButton, savedText, dialog, edits
   const completed = []
@@ -174,7 +176,9 @@ export async function run(args, driver, signal, stats = metrics()) {
   const live = mode === 'background' || mode === 'drive'
   const instant = args.op === 'task' && shortcut(args.goal)
   const form = args.op === 'task' && !instant && formGoal(args.goal)
-  const steps = args.op === 'act' ? parsePlan(args.plan) : instant ? [instant] : form || null
+  const plan = args.op === 'act' ? parsePlan(args.plan) : instant ? [instant] : form || null
+  // Validate fixed plans before a generated Select All can change the selection.
+  const steps = windows && plan ? plan.map(windowsStep) : plan
   const planner = args.op === 'task' && !steps
   const maxRounds = args.rounds ?? (planner ? 3 : 1)
   // Authorize the scope first. Capture after any interaction with the approval UI.
@@ -188,12 +192,13 @@ export async function run(args, driver, signal, stats = metrics()) {
   if (args.frame && args.frame !== initial.frame) return result('stale')
   // A value just pasted or filled is not evidence that a later save took place.
   // Intermediate success must be visible outside editable controls.
-  const confirmed = view => args.until && contains(view.tree, args.until) &&
-    view.tree.split('\n').some(row => !/\bAX(?:TextField|TextArea|ComboBox)\b/.test(row) && contains(row, args.until))
-  const submission = Boolean(form) || submits(steps)
+  const confirmed = view => args.until && (windows ? windowsContains(view.tree, args.until, true) :
+    view.tree.split('\n').some(row => !/\bAX(?:TextField|TextArea|ComboBox)\b/.test(row) && contains(row, args.until)))
+  const submission = Boolean(form) || submits(steps, windows)
+  const matched = submission ? confirmed : view => windows ? windowsContains(view.tree, args.until) : contains(view.tree, args.until)
   // A planner task may mention a label that is already visible; let the planner
   // confirm the goal instead of treating that label as proof of completion.
-  if (args.until && !planner && (submission ? confirmed(initial) : contains(initial.tree, args.until))) return result('matched')
+  if (args.until && !planner && matched(initial)) return result('matched')
   const batch = steps?.some(step => step.receipt !== undefined)
   if (batch) {
     const ids = new Set()
@@ -226,11 +231,13 @@ export async function run(args, driver, signal, stats = metrics()) {
     stats.rounds++
     const source = steps ?? planSteps(driver, {
       goal: args.goal, until: args.until, observation: readback(surface.view),
+      platform: target.caps.platform,
       previous: trace.map(t => t.op),
     }, signal, stats)
     let end, checked = false, acted = false, independent = true
     for await (let step of source) {
       signal.throwIfAborted()
+      if (windows && planner) step = windowsStep(step)
       if (isEnd(step)) { end = step.op; break }
       if (trace.length >= limits.lines) throw new Error('Command budget exhausted')
       if (step.op === 'wait' || step.op === 'expect') {
@@ -251,8 +258,10 @@ export async function run(args, driver, signal, stats = metrics()) {
         await surface.read()
         if (confirmed(surface.view)) return result('matched')
       }
-      if (live && acted && step.op === 'find' && !contains(surface.view.tree, step.text)) {
-        await surface.poll({ until: step.text, timeout })
+      if (live && acted && step.op === 'find') {
+        const matches = windows ? view => [...view.elements.values()].some(row => row && windowsMatch(row, step)) :
+          view => contains(view.tree, step.text)
+        if (!matches(surface.view)) await surface.poll({ matches, timeout })
       }
       if (live && acted && step.id) {
         if (!independent || mode !== 'background' || used.has(step.id)) return resultAfterRefresh('reobserve')
@@ -312,7 +321,7 @@ export async function run(args, driver, signal, stats = metrics()) {
       if (live && now() - surface.view.at > 2500) await surface.verifyUnchanged()
       let action = resolve(step, surface.view, target, mode)
       const item = describe(surface.view.elements.get(action.op.params.elementId))
-      if (args.includeMenus && !/^\s*-?\s*\[[\w.:-]+\] AXMenuItem\b/.test(surface.view.elements.get(step.id))) {
+      if (args.includeMenus && !/^\s*-?\s*\[[\w.:/-]+\] AXMenuItem\b/.test(surface.view.elements.get(step.id))) {
         throw new Error('Expected a menu command from the expanded frame')
       }
       if (step.op === 'set' && item && !named && !args.frame && step.text.startsWith(item.name + ' = ')) {
@@ -328,7 +337,7 @@ export async function run(args, driver, signal, stats = metrics()) {
         return result('repeat-blocked')
       }
       const save = action.op.method === 'pressKey' && step.key === 's' &&
-        step.mods.length === 1 && step.mods[0] === 'command'
+        step.mods.length === 1 && step.mods[0] === (windows ? 'control' : 'command')
       if (save && mode === 'background' && !stats.dispatched && !args.frame && !args.query &&
           !surface.view.secureFocus && driver.guard?.key?.startsWith('save:')) {
         const paragraphs = visibleParagraphs(surface.view)
@@ -338,7 +347,8 @@ export async function run(args, driver, signal, stats = metrics()) {
       }
       if (action.approval || edit) {
         if (surface.dirty) return resultAfterRefresh('reobserve')
-        await approve({ app: args.app, windowId, mode, step, label: action.label })
+        await approve({ app: args.app, windowId, mode, step, label: action.label,
+          ...(windows && step.op === 'paste' && { clipboard: 'This action replaces your Windows clipboard contents.' }) })
         await surface.verifyUnchanged()
         action = resolve(step, surface.view, target, mode)
       }
@@ -361,6 +371,9 @@ export async function run(args, driver, signal, stats = metrics()) {
       surface.dirty = true
       acted = true
       trace.push({ op: step.op, ms: Math.round((now() - sent) * 100) / 100 })
+      // UIA can itself focus the target on a background setValue. Continue
+      // with a scoped readback, but never chain desktop input across focus.
+      if (windows && params.useSystemInput && response.foregroundChanged === true) return resultAfterRefresh('reobserve')
       if (cellClick && !satisfies(await surface.read(), 'activeCell=' + item.name)) return result('selection-mismatch')
       if (closing) {
         const matches = view => dialogClosed(view, closing.name, closing.receipt, dialog.menu)
@@ -391,7 +404,8 @@ export async function run(args, driver, signal, stats = metrics()) {
       return result('no-progress')
     }
     if (args.until) {
-      if (await surface.poll({ until: args.until, timeout, matches: submission ? confirmed : undefined })) return result('matched')
+      if (!surface.dirty && matched(surface.view)) return result('matched')
+      if (await surface.poll({ timeout, matches: matched })) return result('matched')
       if (steps || end === 'done') return result('unverified')
     } else {
       return resultAfterRefresh(checked ? 'matched' : stats.dispatched ? 'dispatched' : 'unverified')
