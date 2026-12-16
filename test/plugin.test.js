@@ -355,3 +355,29 @@ test('save guard does not infer document identity from generic controls or a par
     assert.equal(r.saveReadback, undefined)
   }
 })
+
+test('agent receives only a syntax example after a single observed edit and cancel', async () => {
+  const h = harness()
+  const list = '- [1] AXRow "Alpha"\n- [2] AXPopUpButton "Alpha actions"'
+  h.d.tree = list
+  const call = h.d.call
+  h.d.call = async (method, params, signal) => {
+    if (method === 'click') h.d.tree = {
+      2: '- [8] AXMenuItem "Edit"',
+      8: '- [5] AXDialog "Edit"\n  - [6] AXTextField valueWritable=true "Name" = "Private"\n  - [7] AXButton "Cancel"',
+      7: list,
+    }[params.elementId]
+    return call(method, params, signal)
+  }
+  const click = id => h.call({ op: 'act', app: 'Fixture', mode: 'background', plan: 'click ' + id })
+  for (const reset of [false, true]) {
+    await click(2)
+    await click(8)
+    if (reset) h.listeners['agent/turn-stopping']({ agent: h.agent })
+    const data = JSON.parse(h.tool.output.render({}, await click(7))[0].text)
+    if (reset) assert.equal(data.batchExample, undefined)
+    else assert.deepEqual(data.batchExample.read, ['Name'])
+    assert.doesNotMatch(JSON.stringify(data), /Private/)
+  }
+  assert.equal(h.d.calls.filter(c => c.method === 'click').length, 6)
+})
