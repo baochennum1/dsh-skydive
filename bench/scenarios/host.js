@@ -73,6 +73,7 @@ export function apply(ctx) {
   const repetitions = Number(process.env.FLOW_TRIALS ?? 2)
   const tasks = process.env.FLOW_ONLY ? process.env.FLOW_ONLY.split(',') : kinds
   const groups = process.env.FLOW_GROUPS?.split(',') ?? ['builtin', 'flow']
+  const activate = process.env.FLOW_ACTIVATE === '1'
   assert.ok(Number.isInteger(repetitions) && repetitions >= 1 && repetitions <= 4)
   assert.ok(tasks.every(t => kinds.includes(t)) && new Set(tasks).size === tasks.length)
   assert.ok(groups.every(g => Object.hasOwn(tools, g)) && new Set(groups).size === groups.length)
@@ -112,6 +113,30 @@ export function apply(ctx) {
     throw new Error('Desktop remained locked before trial')
   }
 
+  // Separate, opt-in setup for apps that ignore input while inactive. The
+  // model still has only background access, even in this condition.
+  async function activateFixture(task) {
+    assert.match(app.selector, /^\d+$/)
+    const code = 'var target=await cua.getApp(' + JSON.stringify(app.selector) + ');' +
+      'inspect(String(await target.activate()))'
+    async function program(code) {
+      const { results } = await ctx.tools.execute({ agent: observer, signal: AbortSignal.timeout(15000),
+        calls: [{ type: 'tool-call', name: 'cua_run_code', id: randomUUID(),
+          arguments: JSON.stringify({ code, description: 'Prepare isolated benchmark window' }) }] })
+      const result = results[0].result
+      if (result.isError) throw Error(result.error?.message ?? result.error?.code ?? 'Cannot prepare temporary application')
+      return result.value.logs.join('').trim()
+    }
+    await program(code)
+    await delay(600)
+    if (task === 'calc') {
+      const focused = await program('var visible=(await target.getWindows()).filter(w=>w.isOnScreen&&w.title);' +
+        'var sheet=await target.getWindow(visible[0].windowId);' +
+        'inspect(String(/AXTable focused\\b/.test(await sheet.getAccessibilityTree())))')
+      assert.equal(focused, 'true', 'Calc grid did not receive focus')
+    }
+  }
+
   async function trial(task, pair, group) {
     const native = office.includes(task)
     const spec = (native ? documentCase : browserCase)(task, pair - 1)
@@ -122,6 +147,7 @@ export function apply(ctx) {
     try {
       await waitUnlocked()
       app = await (native ? openDocument : openBrowser)(join(work, randomUUID()), spec)
+      if (activate) await activateFixture(task)
       owner = await ctx.agents.create({ ...session(),
         agentOptions: { ...route, reasoningEffort: 'off', maxTokens: 2048 },
         setup(scope) { scope.tools.restrict({ allow: group === 'flow' ? ['cua_flow'] : [] }) } })
@@ -155,7 +181,7 @@ export function apply(ctx) {
   }
   async function main() {
     console.log('ROUTE ' + JSON.stringify({ ...route, suite: 'scenarios', repetitions, tasks, limits, groups,
-      natural: true, reasoningEffort: 'off', pointer: process.env.FLOW_POINTER }))
+      natural: true, reasoningEffort: 'off', pointer: process.env.FLOW_POINTER, activate }))
     for (let i = 0; i < repetitions; i++) {
       for (const [j, task] of tasks.entries()) {
         for (const group of (i+j)%2 ? groups.toReversed() : groups) await trial(task, i+1, group)
