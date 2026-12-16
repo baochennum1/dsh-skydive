@@ -6,7 +6,20 @@ export async function connect(request, call) {
   if (op === 'status') return { caps }
   if (caps.sessionLocked !== false) throw new Error('An unlocked desktop is required')
   if (op === 'apps') return { apps: query ? await call('findApps', { query }) : await call('listApps', {}) }
-  const appHandle = request.retained ?? (await call('getApp', { selector: app })).appHandle
+  let appHandle = request.retained
+  if (appHandle == null) {
+    try {
+      appHandle = (await call('getApp', { selector: app })).appHandle
+    } catch (error) {
+      // A document title cannot disambiguate two processes of the same app.
+      // Do not enumerate other applications or switch targets on a failure.
+      if (!/^\d+$/.test(app) && /\b(?:APP_UNAVAILABLE|AMBIGUOUS_APP)\b/.test(error?.message)) {
+        throw new Error(error.message + ' If the user supplied a process ID, pass that exact PID as the app string. ' +
+          'Use observe without windowId to read a sole visible window. Do not guess app names or use a document title.')
+      }
+      throw error
+    }
+  }
   if (!appHandle) throw new Error('Application access unavailable')
   let selected = windowId
   if (!selected || op === 'windows') {

@@ -57,6 +57,33 @@ function harness({ raw = false, planner, config } = {}) {
 }
 
 for (const raw of [false, true]) {
+  test((raw ? 'raw' : 'program') + ' selector failures suggest supplied PIDs without probing other apps', async () => {
+    const { call, d } = harness({ raw })
+    const forward = d.call
+    const selectors = []
+    d.call = async (method, params, signal) => {
+      if (method === 'getApp') {
+        selectors.push(params.selector)
+        if (params.selector === 'Ledger.odt') throw new Error('APP_UNAVAILABLE: no match')
+        if (params.selector === 'Writer') throw new Error('AMBIGUOUS_APP: more than one')
+        if (params.selector === '204') throw new Error('APP_UNAVAILABLE: closed')
+        if (params.selector === 'Denied') throw new Error('APP_ACCESS_DENIED')
+      }
+      return forward(method, params, signal)
+    }
+    for (const app of ['Ledger.odt', 'Writer']) {
+      await assert.rejects(call({ op: 'windows', app }), /exact PID as the app string/)
+    }
+    for (const app of ['204', 'Denied']) {
+      await assert.rejects(call({ op: 'observe', app }), error =>
+        /closed|APP_ACCESS_DENIED/.test(error.message) && !error.message.includes('exact PID'))
+    }
+    const view = await call({ op: 'observe', app: '205' })
+    assert.equal(view.windowId, 'main')
+    assert.deepEqual(selectors, ['Ledger.odt', 'Writer', '204', 'Denied', '205'])
+    assert.ok(!d.calls.some(c => ['listApps', 'findApps'].includes(c.method)))
+  })
+
   test((raw ? 'raw' : 'program') + ' transport preserves selection, arbitrary literal strings and image blocks', async () => {
     const { call, d, tool } = harness({ raw })
     const app = 'demo"\n);throw Error("oops"); //'
