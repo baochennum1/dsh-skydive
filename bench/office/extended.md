@@ -2,6 +2,8 @@
 
 [测试总览](../../BENCHMARK.md) · [任务生成](extended.js) · [评分规则](tasks.js) · [同模型三方交互](../interaction/README.md)
 
+使用第 3、4 套数据的[新一轮交替对照](fresh.md#三窗口)保留了每个窗口的保存次数、输入时间和失败原因。下文各次运行使用第 1、2 套数据。
+
 这组测试考察模型能否把来源表中的行、浏览器里的同名项和报告中的反序条目一一对应。使用真实 Chrome 与两个独立的 LibreOffice Writer 进程，所有数据均为临时生成，网址使用 `example.invalid`，不打开链接。DSH 0.3.0-rc.2，官方 `deepseek-flash`，关闭推理，macOS arm64，静态虚拟指针。测试日期为 2026-12-16。
 
 ## 任务与验收
