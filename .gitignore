@@ -5,3 +5,8 @@ node_modules/
 coverage/
 .pnpm-store/
 .local-bench.*/
+*.log
+.env
+.env.*
+.npmrc
+.credentials.yaml

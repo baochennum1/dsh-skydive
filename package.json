@@ -3,6 +3,10 @@
   "version": "0.2.0",
   "description": "Window-scoped streaming computer use for DeepSeek Harness",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/howtomakeaname/dsh-skydive.git"
+  },
   "engines": {
     "node": ">=22"
   },
