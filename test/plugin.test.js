@@ -322,3 +322,36 @@ test('returning from a dialog keeps repeated actions discoverable without copyin
   assert.doesNotMatch(hint('preview', rows), /items=/)
   assert.doesNotMatch(hint('repeat-blocked', rows), /items=/)
 })
+
+test('a verified plain-text save survives toolbar changes and intervening reads in the same turn', async () => {
+  const h = harness()
+  const cmd = { op: 'act', app: 'Writer', mode: 'background', plan: 'key cmd+s' }
+  h.d.tree = '- [1] AXTextArea valueWritable=true = "Alpha" selection=unavailable\n' +
+    '- [2] AXTextArea valueWritable=true = "Beta" selection=unavailable'
+  const first = await h.call(cmd)
+  assert.equal(first.saveReadback, 'unchanged-after-shortcut')
+  h.d.tree += '\n- [3] AXButton "Toolbar"'
+  await h.call({ op: 'observe', app: cmd.app, query: 'Toolbar' })
+  const blocked = await h.call(cmd)
+  assert.equal(blocked.saveReadback, 'repeat-blocked')
+  assert.equal(blocked.status, 'repeat-blocked')
+  assert.equal(blocked.metrics.dispatched, 0)
+  assert.notEqual(blocked.frame, first.frame)
+  assert.match(JSON.parse(h.tool.output.render({}, blocked)[0].text).guidance, /No new save/)
+  assert.equal((await h.call({ ...cmd, frame: blocked.frame })).metrics.dispatched, 1)
+  h.d.tree = h.d.tree.replace('Beta', 'Beta 2')
+  assert.equal((await h.call(cmd)).metrics.dispatched, 1)
+  h.listeners['agent/turn-stopping']({ agent: h.agent })
+  assert.equal((await h.call(cmd)).metrics.dispatched, 1)
+  assert.equal(h.d.calls.filter(c => c.method === 'pressKey').length, 4)
+})
+
+test('save guard does not infer document identity from generic controls or a partial tree', async () => {
+  const h = harness()
+  const cmd = { op: 'act', app: 'Fixture', mode: 'background', plan: 'key cmd+s' }
+  for (const args of [cmd, cmd, { ...cmd, query: 'Increment' }]) {
+    const r = await h.call(args)
+    assert.equal(r.metrics.dispatched, 1)
+    assert.equal(r.saveReadback, undefined)
+  }
+})

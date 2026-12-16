@@ -62,8 +62,9 @@ function feedback(result) {
     return 'No input was sent. If the user authorized background execution, pass mode="background" explicitly. Keep any requested preview read-only.'
   }
   if (result.saveReadback === 'unchanged-after-shortcut') {
-    return 'Save shortcut dispatched. paragraphs is a fresh read of the visible text after saving. Check every requested line here and finish if correct. Disk persistence is not independently proven. Do not close, reopen or save again to verify.'
+    return 'Save shortcut dispatched. paragraphs is a fresh read of the visible text after saving. Check every requested line here. Disk persistence is not independently proven. Do not close, reopen or save again to verify. 这个窗口已发出保存快捷键。逐项核对整个任务，其他窗口缺少结果证据时先只读检查，不要仅凭此文档报完成。'
   }
+  if (result.saveReadback === 'repeat-blocked') return 'No new save was sent. Visible paragraphs match the previous save in this turn. Disk persistence is not independently proven. Check outstanding tasks in any other authorized window before finishing.'
   if (result.saveReadback === 'changed-after-shortcut') return 'Visible paragraphs changed after the save shortcut. Inspect before proceeding. Do not repeat the save.'
   if (result.status === 'observed' && result.paragraphs) {
     return 'For authorized plain-text edits, use one op="apply", mode="background", replacements=[[oldLine,newLine],...]. Omit submit and until. It selects all, pastes, verifies, saves on Mac and returns updated paragraphs. Include only changed complete lines. If a source table needs computation, use observe with table on the source first.'

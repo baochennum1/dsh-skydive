@@ -135,12 +135,20 @@ export async function run(args, driver, signal, stats = metrics()) {
       savedText === paragraphs.join('\n') ? 'unchanged-after-shortcut' : 'changed-after-shortcut' }), ...frame }
   }
   const buttonKey = (frame, name) => createHash('sha256').update(frame).update(name).digest('hex')
+  // Saving can change toolbar state while leaving all document paragraphs
+  // untouched. Keep only a digest, scoped to the same application and window.
+  const saveKey = text => 'save:' + createHash('sha256')
+    .update(JSON.stringify([target.appHandle, windowId, text])).digest('hex')
   const result = (status, prior) => {
+    const observed = readback(surface.view, prior)
     if (driver.guard && stats.dispatched && !surface.dirty && status !== 'repeat-blocked') {
       driver.guard.key = lastButton ? buttonKey(surface.view.frame, lastButton) : null
+      if (observed.saveReadback === 'unchanged-after-shortcut' && args.mode === 'background') {
+        driver.guard.key = saveKey(savedText)
+      }
     }
     if (!surface.dirty && status !== 'stale') driver.snapshot?.put(target, surface.view)
-    return finish({ status, windowId, ...(completed.length && { completed }), ...readback(surface.view, prior) })
+    return finish({ status, windowId, ...(completed.length && { completed }), ...observed })
   }
   const timeout = args.timeoutMs ?? (args.op === 'watch' ? 3000 : 800)
 
@@ -303,6 +311,15 @@ export async function run(args, driver, signal, stats = metrics()) {
       if (button && !args.frame && driver.guard?.key === buttonKey(surface.view.frame, item.name)) {
         return result('repeat-blocked')
       }
+      const save = action.op.method === 'pressKey' && step.key === 's' &&
+        step.mods.length === 1 && step.mods[0] === 'command'
+      if (save && mode === 'background' && !stats.dispatched && !args.frame && !args.query &&
+          !surface.view.secureFocus && driver.guard?.key?.startsWith('save:')) {
+        const paragraphs = visibleParagraphs(surface.view)
+        if (paragraphs && driver.guard.key === saveKey(paragraphs.join('\n'))) {
+          return { ...result('repeat-blocked'), saveReadback: 'repeat-blocked' }
+        }
+      }
       if (action.approval || edit) {
         if (surface.dirty) return resultAfterRefresh('reobserve')
         await approve({ app: args.app, windowId, mode, step, label: action.label })
@@ -318,8 +335,7 @@ export async function run(args, driver, signal, stats = metrics()) {
       const response = await call(method, params)
       stats.inputMs += now() - sent
       if (response?.dispatched !== true) throw new Error('Input was not dispatched')
-      if (method === 'pressKey' && step.key === 's' && step.mods.length === 1 && step.mods[0] === 'command' &&
-          !args.query && !surface.view.secureFocus) {
+      if (save && !args.query && !surface.view.secureFocus) {
         savedText = visibleParagraphs(surface.view)?.join('\n')
       } else savedText = undefined
       lastButton = button ? item.name : undefined
