@@ -1,6 +1,11 @@
 # <img src="../icon.svg" alt="" width="28" height="28"> DSH Skydive
 
-Streaming computer use for DeepSeek Harness. Describe a task in an authorized window and let the model carry it out in the background, then check the result.
+**Speed up multi-step computer use in DeepSeek Harness.** Skydive cuts the time spent waiting for the model between desktop actions.
+
+- **Start sooner.** With `task`, Skydive can validate and run the first complete command while the model is still generating later steps.
+- **Skip round trips.** When the controls are known, `apply` can inspect a window, fill fields, save and verify the result in one tool call.
+
+In [six cross-app trials per tool](../BENCHMARK.md), median time to first input fell from **5.11 s to 3.34 s** (34.7%) with the development version. Median top-level tool calls fell from **34 to 17** compared with DSH's built-in tool.
 
 [简体中文](../README.md) · [npm](https://www.npmjs.com/package/dsh-skydive) · [Benchmarks](../BENCHMARK.md) · [Issues](https://github.com/howtomakeaname/dsh-skydive/issues)
 
@@ -54,8 +59,8 @@ dsh plugin --profile web add "$PWD/$archive"
 
 Keep one version per profile. Remove a prior Web install with `dsh plugin --profile web remove dsh-skydive` before switching versions.
 
-## Desktop results
+## Speed and accuracy
 
-In six natural-language trials per tool, the development version passed 6/6 and DSH's built-in tool passed 3/6. On the three pairs where both passed, median turn time was 20.18 s for Skydive and 20.70 s for the built-in tool. Skydive was faster on reconciliation and slower on both other tasks. The sample is small.
+With `deepseek-flash` on the same Mac, Skydive passed 6/6 trials and the built-in tool passed 3/6. Across all attempts, including failures and retries, median turn time fell from 24.15 s to 16.07 s (33.4%). On the three pairs where both passed, it fell from 20.70 s to 20.18 s (2.5%). Skydive was faster on Writer reconciliation and slower on bookmark migration and URL auditing. The sample is small.
 
 [Results and limitations](../BENCHMARK.md) · [Examples](usage.md) · [Tool reference](reference.md) · [Voice](voice.md) · [Configuration](configuration.md) — detailed guides are in Chinese.
