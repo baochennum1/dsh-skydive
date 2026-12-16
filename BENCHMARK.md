@@ -2,7 +2,23 @@
 
 [返回首页](README.md) · [复现方法](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/README.md) · [跨应用逐次记录](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/natural-static-result.json)
 
-**加速最明显的是首动作。** 在这组跨应用测试中，从提交请求到首次输入的中位数缩短了 1.77 秒（34.7%），外层工具调用次数中位数减少一半。Skydive 严格通过 6/6，DSH 内置工具通过 3/6。双方都通过的 3 对任务中，整轮耗时中位数缩短了 0.52 秒（2.5%）。
+**短任务能更早看到结果，长任务的速度取决于模型能否合并操作并选对目标。** 以下实验使用不同开发版本。比较完整任务速度时，只在同一套数据、双方都严格通过的情况下计算差值。失败和超限保留在成功率中。
+
+| 在线实验 | DSH 内置 | Skydive | 同任务配对结果 |
+| --- | ---: | ---: | --- |
+| [单窗口交互](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/interaction/README.md) | 6/9 | 9/9 | 共同通过 6 对，整轮 4 对更快，逐对降幅中位数 27.9% |
+| [双窗口办公](#自然语言请求) | 3/6 | 6/6 | 共同通过 3 对，整轮 1 对更快，逐对耗时中位数增加 2.22 s |
+| [三窗口交接与盘点](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/extended.md) | 1/4 | 3/4 | 无共同通过任务。首次输入中位数由 4.56 s 增至 4.87 s |
+
+## 用户能感知的三个时间点
+
+在原生表单、SKU 查询和编号核对中，应用记录可见状态变化和正确回执，DSH 记录回复结束。Skydive 相对内置工具，三项逐对时间差的中位数分别为 −698 ms、−606 ms 和 −1,390 ms。首次变化可能是字段出现文字，也可能是按钮事件。其他实验用的是原生输入派发时间，两个口径分开统计。
+
+同一 DSH 模型还通过受限适配器驱动了外部原生元素客户端。该组成功 7/9。与 Skydive 共同通过的 7 对，Skydive 首次变化慢 72 ms，正确回执快 763 ms，整轮快 1,285 ms。此处包含启动命令行进程的开销，不含独立语音和规划器。[三方测量与适用范围](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/interaction/README.md)
+
+## 长任务复测
+
+三窗口交替对照中，内置与插件分别完成 12/32 和 25/32 项。后续只跑插件的两次复测分别通过 1/4、3/4。加入错行检查后，仅复跑写入型交接，排除锁屏并补跑后通过 0/2。一次盘点用 11 次请求完成 7 项核验，另一次交接却改错了相似名称的测试书签。模型回答 DONE 并不能代替核验。[逐次失败分析与最新复测](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/extended.md)
 
 ## 哪些等待可以省下来
 
@@ -12,6 +28,8 @@
 下方在线对照记录了模型、网络和应用响应的综合耗时。模型自行选择工具用法，无法单独算出流式执行或合并操作各贡献了多少加速。
 
 ## 自然语言请求
+
+![双窗口自然请求中，每组各 6 次，首动作等待时间中位数从 5.11 秒降到 3.34 秒](docs/assets/first-input.zh.svg)
 
 每个任务使用两套数据，交换执行顺序，共 12 个会话。两组都只收到业务目标、进程、指定工具和相同的操作边界。模型自行决定如何读取和修改界面。
 
@@ -38,13 +56,13 @@
 | 双方落盘正确 | 4 | 21.98 s | 16.17 s | 26.4% |
 | 双方严格通过 | 3 | 20.70 s | 20.18 s | 2.5% |
 
-降幅用未四舍五入的两组中位数计算。全部尝试包含失败、重试和提前结束。比较同一工作的完成速度时，优先看双方严格通过的任务，同时参考各组成功率。
+上表比较两组分别排序后的中位数。**2.5% 不能代表典型任务的提速。** 逐对相减后，Skydive 在第 2 次对账快 15.81 s，在第 2 次迁移慢 2.22 s，在第 1 次审计慢 2.63 s。逐对耗时差的中位数为慢 2.22 s，相对变化中位数为慢 9.5%。样本不足以证明统计显著性。可运行 `node bench/office/pairs.js < bench/office/natural-static-result.json` 复核。
 
 ## 提供批量用法后
 
 [补充实验](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/guided-static-result.json) 给两组相同的界面标签和各自工具的合并调用方法，使用第一套数据各跑一次。两组都通过 3/3，整轮中位数为内置 24.92 s、Skydive 9.64 s。自然请求组没有主动使用 `apply.items`，这组成功批量修改和读取了书签。两组使用不同提示，结果单独统计。
 
-## 环境与计时
+## 双窗口实验环境与计时
 
 - 2026-12-16，macOS arm64，Node.js 22，DSH 0.3.0-rc.2，官方 `deepseek-flash`，关闭推理，使用静态虚拟指针。两组使用隔离的真实应用和合成数据。
 - 使用 [14239f1](https://github.com/howtomakeaname/dsh-skydive/commit/14239f1) 打包的开发版。npm 0.2.0 和后续的整篇替换修复均未参与本组测试。

@@ -8,6 +8,8 @@
 | --- | --- | --- | --- |
 | `npm run check:office` | 用固定步骤检查跨应用操作与文件写入 | 无 | [桌面检查](office/direct-checks.jsonl) |
 | `npm run bench:office` | 双文档对账、批量书签迁移、网址审计 | 有 | [多窗口](office/README.md) |
+| `npm run bench:extended` | 三窗口变更交接和只读盘点 | 有 | [三窗口记录](office/extended.md) |
+| `npm run bench:interaction` | 同一原生窗口的三种交互路径，需配置外部客户端 | 有 | [三方交互](interaction/README.md) |
 | `npm run bench:apps` | 单个文档、设置和书签 | 有 | [单应用](apps/README.md) |
 | `npm run bench:online` | 字段、开关、回执和相似控件 | 有 | [合成窗口](online/README.md) |
 | `npm run bench:long` | 图片搜索与 2048 | 有 | [浏览器](long/README.md) |
