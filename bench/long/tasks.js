@@ -82,7 +82,8 @@ export function judge(spec, state) {
   if (['game2048', 'game2048long'].includes(spec.task)) {
     const hostname = new URL(state.url).hostname.toLowerCase()
     const onPage = hostname === spec.host || hostname.endsWith('.' + spec.host)
-    const achieved = Math.max(Number(state.score) || 0, Number(state.best) || 0)
+    // Recorded trials must show the target on the current board.
+    const achieved = spec.record ? Number(state.score) || 0 : Math.max(Number(state.score) || 0, Number(state.best) || 0)
     const correct = onPage && achieved >= spec.target
     return { correct, score: state.score, best: state.best, achieved,
       tiles: state.tiles?.length ?? 0, over: state.over, url: state.url }

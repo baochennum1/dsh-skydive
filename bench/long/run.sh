@@ -2,6 +2,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 root="$PWD"
+unset FLOW_RECORD_DIR
+if [[ "${FLOW_RECORD:-0}" == 1 ]]; then
+  [[ "${FLOW_ONLY:-}" == game2048 ]] || { echo 'Recording requires FLOW_ONLY=game2048' >&2; exit 2; }
+  mkdir -p "$root/.local"
+  FLOW_RECORD_DIR=$(mktemp -d "$root/.local/board-takes-XXXXXXXX")
+  export FLOW_RECORD_DIR
+  echo "TAKES $FLOW_RECORD_DIR"
+fi
 cli="${DSH_CLI:-/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh}"
 credential="${DSH_HOME:-$HOME/.dsh}/.credentials.yaml"
 work=$(mktemp -d /private/tmp/desktop-long.XXXXXXXX)

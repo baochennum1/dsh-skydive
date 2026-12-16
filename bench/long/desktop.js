@@ -20,7 +20,7 @@ export async function launchBrowser(folder, spec) {
     '--no-first-run', '--no-default-browser-check',
     '--disable-background-networking', '--disable-sync', '--disable-extensions',
     '--disable-translate', '--disable-features=Translate,TranslateUI,MediaRouter', '--force-renderer-accessibility',
-    '--window-size=1100,850',
+    spec.record ? '--window-size=1100,980' : '--window-size=1100,850',
     spec.start,
   ], { stdio: 'ignore' })
   if (!child.pid) throw new Error('Failed to start the browser')

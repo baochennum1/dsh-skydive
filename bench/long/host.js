@@ -7,6 +7,7 @@ import { measure } from '../online/measure.js'
 import { score } from '../online/report.js'
 import { connectTarget, listPages } from './cdp.js'
 import { launchBrowser } from './desktop.js'
+import { direction, prepareRecording } from './record.js'
 import { dataFor, defaultLongTasks, judge, longTasks, readState, request } from './tasks.js'
 
 export const name = 'long-bench'
@@ -32,10 +33,12 @@ export function guardExecution(exec, { current, observer, app }) {
   if (exec.name !== 'cua') return 'Only the assigned computer-use tool is available'
   const { method, params } = args
   if (params.useSystemInput) return 'Background only'
+  if (current.spec?.record && (method === 'listApps' || method === 'findApps')) return 'Assigned window only'
   if (readOnly.has(method)) return
   if (method === 'getApp' && params.selector === app.selector) return
   if (!state || params.appHandle !== state.appHandle) return 'Read the assigned window before input'
   if (params.snapshotId && params.snapshotId !== state.snapshotId) return 'Only approved controls from the current tree'
+  if (current.spec?.record && (method !== 'pressKey' || !direction(params))) return 'Unmodified arrow keys only'
   if (inputs.has(method)) return
   return 'Unsupported desktop method for this task'
 }
@@ -51,6 +54,8 @@ export function apply(ctx) {
   const timeout = Number(process.env.FLOW_TIMEOUT ?? 180000)
   assert.ok(Number.isInteger(timeout) && timeout >= 30000 && timeout <= 1800000)
   const groupFilter = process.env.FLOW_GROUP
+  const directory = process.env.FLOW_RECORD_DIR
+  if (directory) assert.ok(process.env.FLOW_ONLY === 'game2048' && timeout <= 180000, 'Recording supports short games only')
   assert.ok(!groupFilter || ['builtin', 'flow'].includes(groupFilter), 'FLOW_GROUP must be builtin or flow')
   let current, observer, app
   measure(ctx, () => current, inputs, { tools: Number(process.env.FLOW_TOOLS ?? 80), models: Number(process.env.FLOW_MODELS ?? 120) })
@@ -65,6 +70,10 @@ export function apply(ctx) {
     throw new Error('Unexpected authorization request')
   }, { global: true })
   ctx.on('tools/result', (exec, result) => {
+    if (current?.recording && exec.agent === current.agent && exec.name === 'cua' &&
+        exec.arguments.method === 'pressKey' && !result.isError && result.value?.dispatched === true) {
+      current.recording.press(exec.arguments.params)
+    }
     if (current && exec.agent === current.agent && exec.name === 'cua' &&
         exec.arguments.method === 'getState' && !result.isError) current.state = result.value
   })
@@ -120,9 +129,12 @@ export function apply(ctx) {
   async function trial(group, spec, pair) {
     const obs = await ctx.agents.create({ sessionId: randomUUID(), meta: { cwd: process.cwd() } })
     observer = obs.agent
-    let owner, timer, progress, failure
+    let owner, timer, progress, failure, recording
     try {
       await waitUnlocked()
+      if (directory) {
+        spec = { ...spec, record: true, goal: spec.goal + '全程只按方向键，不要重开、滚动或点击。' }
+      }
       app = await launchBrowser(join(work, randomUUID()), spec)
       await program('var a=await cua.getApp(' + JSON.stringify(app.selector) + ');' +
         'try{inspect(String(await a.activate()))}catch(e){inspect(String(e))}')
@@ -137,8 +149,10 @@ export function apply(ctx) {
         tools: [], ops: [], models: 0, plans: 0, errors: [], end: 'missing', claimed: false, verified: false }
       const message = { role: 'user', id: randomUUID(), source: { kind: 'user' },
         content: [{ type: 'text', text: request(spec, app, group) }] }
+      if (directory) recording = await prepareRecording(app.cdp, join(directory, group + '-' + pair))
       timer = setTimeout(() => agent.cancel({ kind: 'hook', reason: 'trial timeout' }), timeout)
-      current = { agent, row, task: spec.task, receipt: '__long_receipt_absent__', spec, start: performance.now() }
+      current = { agent, row, task: spec.task, receipt: '__long_receipt_absent__', spec, recording, start: performance.now() }
+      recording?.begin(current.start)
       progress = setInterval(async () => {
         if (!current || current.agent !== agent || !app) return
         try {
@@ -160,6 +174,7 @@ export function apply(ctx) {
       Object.assign(row, score(row, { correct: verdict.correct, attempts: verdict.correct ? 1 : 0, mistakes: 0 }))
       if (state?.score !== undefined) row.score = state.score
       if (before?.score !== undefined) row.startScore = before.score
+      if (recording) row.recording = await recording.finish(row, spec.target)
       console.log('TRIAL ' + JSON.stringify(row))
     } catch (e) {
       failure = e
@@ -168,6 +183,7 @@ export function apply(ctx) {
       clearInterval(progress)
       current = undefined
       const cleanup = []
+      try { await recording?.stop() } catch (e) { cleanup.push(e) }
       try { await owner?.dispose() } catch (e) { cleanup.push(e) }
       try { await obs?.dispose() } catch (e) { cleanup.push(e) }
       try { await app?.close() } catch (e) { cleanup.push(e) }
@@ -183,7 +199,7 @@ export function apply(ctx) {
     assert.ok(tasks.length, 'Unknown FLOW_ONLY task')
     const groups = groupFilter ? [groupFilter] : ['builtin', 'flow']
     console.log('ROUTE ' + JSON.stringify({ ...route, reasoningEffort: 'off', repetitions, suite: 'long',
-      tasks, timeout, natural: true, ...(groupFilter ? { groups } : {}) }))
+      tasks, timeout, natural: true, ...(directory && { recording: 'board-only' }), ...(groupFilter ? { groups } : {}) }))
     const start = Number(process.env.FLOW_START_PAIR ?? 1)
     assert.ok(Number.isInteger(start) && start >= 1 && start <= repetitions)
     for (let i = start - 1; i < repetitions; i++) {
