@@ -17,10 +17,10 @@ function timing(values) {
     p90: sorted[Math.ceil(.9 * n) - 1] ?? null }
 }
 
-function opCounts(rows) {
-  const counts = {}
-  for (const row of rows) for (const op of row.ops ?? []) counts[op] = (counts[op] ?? 0) + 1
-  return counts
+function counts(rows, key) {
+  const entries = new Map()
+  for (const row of rows) for (const value of row[key] ?? []) entries.set(value, (entries.get(value) ?? 0) + 1)
+  return Object.fromEntries(entries)
 }
 
 export function summarize(rows) {
@@ -33,7 +33,8 @@ export function summarize(rows) {
       falseDone: count(r => r.claimed && !r.correct), mistakes: count(r => r.mistakes),
       firstMs: timing(data.map(r => r.firstMs)), totalMs: timing(data.map(r => r.totalMs)),
       tools: timing(data.map(r => r.tools.length)), models: timing(data.map(r => r.models)),
-      ...(hasOps ? { ops: opCounts(data), plans: timing(data.map(r => r.plans)) } : {}) }]
+      ...(hasOps ? { ops: counts(data, 'ops'), plans: timing(data.map(r => r.plans)) } : {}),
+      ...(data.some(r => r.actionModes) ? { actionModes: counts(data, 'actionModes') } : {}) }]
   }))
 }
 

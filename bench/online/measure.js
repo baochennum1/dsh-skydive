@@ -1,13 +1,20 @@
 const now = () => performance.now()
 const debug = process.env.FLOW_DEBUG === '1'
 
-// Record the top-level op each cua_flow call requested; malformed arguments count as invalid.
-function flowOp(args) {
+// Only record enum-like choices. Do not put goals, typed values or selectors in a report.
+function recordFlow(row, args) {
   let value = args
   if (typeof args === 'string') {
-    try { value = JSON.parse(args) } catch { return 'invalid' }
+    try { value = JSON.parse(args) } catch { value = null }
   }
-  return typeof value?.op === 'string' ? value.op : 'invalid'
+  const op = typeof value?.op === 'string' && /^[a-z_]{1,32}$/.test(value.op) ? value.op : 'invalid'
+  row.ops.push(op)
+  if (['act', 'task', 'apply'].includes(op)) {
+    const mode = value.mode === undefined ? 'omitted' :
+      ['preview', 'guide', 'background', 'drive'].includes(value.mode) ? value.mode : 'invalid'
+    row.actionModes ??= []
+    row.actionModes.push(mode)
+  }
 }
 
 export function measure(ctx, getCurrent, inputs, limits = { models: 14, tools: 8 }) {
@@ -37,7 +44,7 @@ export function measure(ctx, getCurrent, inputs, limits = { models: 14, tools: 8
     if (e.type === 'tool/call') {
       row.tools.push(e.data.name)
       row.ops ??= []
-      if (e.data.name === 'cua_flow') row.ops.push(flowOp(e.data.arguments))
+      if (e.data.name === 'cua_flow') recordFlow(row, e.data.arguments)
       if (row.tools.length > limits.tools) agent.cancel({ kind: 'hook', reason: 'tool limit' })
       if (debug) console.log('tool', e.data.name, e.data.arguments.slice(0, 650))
     }

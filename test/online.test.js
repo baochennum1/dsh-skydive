@@ -75,6 +75,13 @@ test('measure records actual cua_flow ops from call arguments and counts planner
   assert.equal(row.models, 2)
   assert.equal(row.plans, 1)
   assert.deepEqual(cancelled, [])
+  call('cua_flow', { op: 'task', mode: 'background', goal: 'private' })
+  call('cua_flow', { op: 'act', mode: 'preview', plan: 'type private' })
+  call('cua_flow', { op: 'apply', mode: 'bad private value' })
+  assert.deepEqual(row.actionModes, ['omitted', 'background', 'preview', 'invalid'])
+  assert.deepEqual(summarize([{ ...row, group: 'flow' }]).flow.actionModes,
+    { omitted: 1, background: 1, preview: 1, invalid: 1 })
+  assert.ok(!JSON.stringify(row).includes('private'))
 })
 
 test('the plans counter still matches the planner system prompt used by cua_flow', () => {
