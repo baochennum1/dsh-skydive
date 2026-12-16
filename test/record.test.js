@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { boardClip, direction, prepareRecording } from '../bench/long/record.js'
+import { boardClip, direction, prepareRecording, recordingStats } from '../bench/long/record.js'
 import { guardExecution } from '../bench/long/host.js'
 import { dataFor, judge } from '../bench/long/tasks.js'
 
@@ -78,6 +78,13 @@ test('uncut review keeps score changes, idle time and the response tail on one c
     { ms: 541, score: 100, file: 2 }, { ms: 985, score: 120, file: 3 }],
     group: 'flow', pair: 1, totalMs: 951, hitMs: 541, keys: [{ ms: 500, key: 'down' }], target: 100, success: true }
   validateTimeline(data, 'flow', 1)
+  assert.deepEqual(recordingStats(data), { hitMs: 541, previousSampleMs: 450, firstAckMs: 500,
+    maxGapMs: 450, samples: 4, keys: 1 })
+  const locked = { ...data, interruption: 'locked', success: false, frames: data.frames.slice(0, 2), keys: [], hitMs: null }
+  validateTimeline(locked, 'flow', 1)
+  assert.deepEqual(recordingStats(locked), { hitMs: null, previousSampleMs: null, firstAckMs: null,
+    maxGapMs: 450, samples: 2, keys: 0 })
+  assert.throws(() => validateTimeline({ ...data, interruption: 'locked' }, 'flow', 1))
   assert.equal(concatList(data), 'ffconcat version 1.0\nfile 0.jpg\nduration 0.541\nfile 2.jpg\nduration 0.41\nfile 2.jpg\n')
   for (const change of [{ hitMs: 950 }, { pair: 2 }, { keys: [{ ms: 500, key: 'input' }] },
     { frames: data.frames.with(3, { ...data.frames[3], file: 1 }) },

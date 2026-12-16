@@ -21,7 +21,7 @@ time{font:600 16px ui-monospace,monospace}footer{font-size:13px}.action{display:
   <header><div class="brand"><img alt="" src="data:image/svg+xml;base64,ICON_BASE64">DSH Skydive</div>
     <div class="action"><button id="theme">深色</button><button id="jump">首个按键</button></div>
   </header>
-  <div class="intro"><h1>2048，谁先到 100 分？</h1><p>DeepSeek Flash　独立随机开局　按请求提交时刻对齐</p></div>
+  <div class="intro"><h1>2048，谁先到 100 分？</h1><p>独立随机开局　按请求提交时刻对齐</p></div>
   <div class="versus">
     <article><section><h2>DSH 内置</h2><b class="points"></b></section><img class="board" alt="内置电脑操作的棋盘实录"><div class="rail"><span class="keys"></span><span class="note"></span></div></article>
     <article class="flow"><section><h2>Skydive</h2><b class="points"></b></section><img class="board" alt="Skydive 的棋盘实录"><div class="rail"><span class="keys"></span><span class="note"></span></div></article>
@@ -58,7 +58,8 @@ function seek(t) {
     const keys=r.keys.filter(k=>k.ms<=at).slice(-6)
     p.querySelector('.keys').textContent=keys.map(k=>arrows[k.key]).join(' ') || '—'
     const hit=r.hitMs!==null && at>=r.hitMs
-    p.querySelector('.note').textContent=at===r.totalMs ? (r.success?'完成 ':'未通过 ')+seconds(r.totalMs)
+    const outcome=r.interruption==='locked'?'锁屏中断 ':r.success?'完成 ':'未通过 '
+    p.querySelector('.note').textContent=at===r.totalMs ? outcome+seconds(r.totalMs)
       : hit ? '达到目标 '+seconds(r.hitMs) : keys.length ? '操作中' : '等待按键'
   })
 }

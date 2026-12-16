@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { execFileSync } from 'node:child_process'
+import { recordingStats } from './record.js'
 
 export function validateTimeline(data, group, pair) {
   assert.equal(data.group, group)
@@ -10,6 +11,10 @@ export function validateTimeline(data, group, pair) {
   assert.equal(data.target, 100)
   assert.ok(Number.isInteger(data.totalMs) && data.totalMs > 0 && data.totalMs <= 200000)
   assert.equal(typeof data.success, 'boolean')
+  if (data.interruption !== undefined) {
+    assert.equal(data.interruption, 'locked')
+    assert.equal(data.success, false)
+  }
   assert.equal(data.frames[0]?.ms, 0)
   assert.equal(data.frames[0]?.score, 0)
   for (const events of [data.frames, data.keys]) {
@@ -23,7 +28,8 @@ export function validateTimeline(data, group, pair) {
     assert.ok(frame.file === index || (index > 0 && frame.file === data.frames[index - 1].file))
     assert.ok(Number.isSafeInteger(frame.score) && frame.score >= 0)
   }
-  assert.equal(data.hitMs, data.frames.find(f => f.score >= data.target)?.ms ?? null)
+  assert.equal(data.hitMs, recordingStats(data).hitMs)
+  if (data.success) assert.ok(data.frames.at(-1).score >= data.target)
   for (const k of data.keys) assert.ok(['up', 'left', 'down', 'right'].includes(k.key))
 }
 

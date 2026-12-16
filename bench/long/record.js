@@ -38,6 +38,18 @@ export function direction(params) {
   if (!params?.useSystemInput && !params?.modifiers?.length && ['left', 'right', 'up', 'down'].includes(key)) return key
 }
 
+export function recordingStats({ frames, keys, target }) {
+  const index = frames.findIndex(f => f.score >= target)
+  const maxGapMs = frames.reduce((max, f, i) => Math.max(max,
+    f.ms - (frames[i - 1]?.ms ?? 0)), 0)
+  return {
+    hitMs: frames[index]?.ms ?? null,
+    previousSampleMs: frames[index - 1]?.ms ?? null,
+    firstAckMs: keys[0]?.ms ?? null,
+    maxGapMs, samples: frames.length, keys: keys.length,
+  }
+}
+
 export async function prepareRecording(cdp, directory) {
   mkdirSync(directory)
   const frames = [], keys = []
@@ -85,16 +97,11 @@ export async function prepareRecording(cdp, directory) {
     async finish(row, target) {
       await this.stop()
       if (failure) throw failure
-      const { totalMs, group, pair, firstMs, success } = row
-      const hitIndex = frames.findIndex(frame => frame.score >= target)
-      const hitMs = frames[hitIndex]?.ms ?? null
-      const maxGapMs = frames.reduce((max, frame, i) => Math.max(max,
-        frame.ms - (frames[i - 1]?.ms ?? 0)), 0)
+      const { totalMs, group, pair, firstMs, success, interruption } = row
       if (frames.at(-1).score !== row.score) throw new Error('Current board score disagrees with independent verification')
-      const summary = { hitMs, previousSampleMs: frames[hitIndex - 1]?.ms ?? null, firstAckMs: keys[0]?.ms ?? null,
-        maxGapMs, samples: frames.length, keys: keys.length }
+      const summary = recordingStats({ frames, keys, target })
       writeFileSync(join(directory, 'timeline.json'), JSON.stringify({
-        group, pair, firstMs, totalMs, target, hitMs, success, frames, keys,
+        group, pair, firstMs, totalMs, target, hitMs: summary.hitMs, success, interruption, frames, keys,
       }), { flag: 'wx' })
       return summary
     },
