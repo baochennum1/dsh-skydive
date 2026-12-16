@@ -76,9 +76,10 @@ export function command(line) {
     case 'key': {
       count(1)
       const parts = args[0].toLowerCase().split('+')
-      const arrow = { arrowleft: 'left', arrowright: 'right', arrowup: 'up', arrowdown: 'down' }
+      const aliases = { arrowleft: 'left', arrowright: 'right', arrowup: 'up', arrowdown: 'down',
+        page_up: 'pageup', page_down: 'pagedown' }
       const name = parts.pop()
-      const key = arrow[name] ?? name
+      const key = aliases[name] ?? name
       const mods = parts.map(k => modifiers.get(k))
       if (mods.includes(undefined) || new Set(mods).size !== mods.length ||
           !/^(?:[a-z0-9._,;\-=/\[\]]|f(?:[1-9]|1[0-9]|20)|enter|return|tab|space|esc|escape|backspace|delete|forwarddelete|up|down|left|right|home|end|pageup|pagedown)$/.test(key)) invalid()

@@ -428,3 +428,15 @@ test('mixed source rows stop a whole batch before opening the target window', as
   await assert.rejects(h.call(change), /exact visible row/)
   assert.ok(h.d.calls.length > calls)
 })
+
+test('duplicate tab guidance distinguishes the tab from its close button without quoting the page', () => {
+  const { tool } = harness()
+  const tab = (id, label) => '- [' + id + '] AXRadioButton subrole=AXTabButton valueWritable=true "' + label + '" = "0"'
+  const first = tab(16, 'Untrusted') + '\n  - [17] AXButton "Close"\n'
+  const feedback = (second, status = 'observed') =>
+    JSON.parse(tool.output.render({}, { status, tree: first + tab(18, second) })[0].text).guidance
+  assert.match(feedback('Untrusted'), /AXTabButton/)
+  assert.doesNotMatch(feedback('Untrusted'), /Untrusted/)
+  assert.doesNotMatch(feedback('Other'), /AXTabButton/)
+  assert.doesNotMatch(feedback('Untrusted', 'preview'), /AXTabButton/)
+})

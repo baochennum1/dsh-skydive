@@ -26,6 +26,8 @@ test('common key aliases from models map to direction keys', () => {
   }
   assert.deepEqual(command('press ArrowUp'), { op: 'key', key: 'up', mods: [] })
   assert.deepEqual(command('pressKey cmd+a'), { op: 'key', key: 'a', mods: ['command'] })
+  assert.deepEqual(command('key Page_Down'), command('key pagedown'))
+  assert.deepEqual(command('key shift+Page_Up'), command('key shift+pageup'))
   assert.throws(() => command('Left 2'), /Invalid command/)
 })
 
