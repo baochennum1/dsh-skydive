@@ -1,23 +1,26 @@
 # DSH Skydive 交接
 
-更新于 2026-12-16。本地 `main`，无 Git 远端。最近的功能和测试脚本提交为 `e31ce11`、`5542943`，后续以 `git log` 为准。
+更新于 2026-12-16。仓库 [howtomakeaname/dsh-skydive](https://github.com/howtomakeaname/dsh-skydive) 的默认分支为 `main`。最近的功能和测试提交见 `git log`。
 
 ## 接手先看
 
 目前重点是同一个 DSH 在线模型在真实复杂任务中的准确度、首动作、总耗时和肉眼可见的操作反馈。完整表格和判定方法见 [BENCHMARK.md](BENCHMARK.md)。报告中的不同版本请分开看。
 
+- [开启静态指针后的自然请求](bench/office/natural-static-result.json) 使用 `14239f1` 插件，两轮共 12 次。插件严格通过 6/6，内置 3/6，独立落盘正确为 6/6 和 4/6。全部任务总耗时中位数降低 33.4%，双方都通过的 3 对仅降低 2.5%，其中 2 对插件更慢。对账已正确 12/12 项，菜单操作仍按步骤调用，未主动使用 `items`。
+- [额外说明批量用法](bench/office/guided-static-result.json) 只跑了一轮，双方均严格通过 3/3，插件总耗时中位数降低 61.3%。分别成功批量更新、读取各 3 条书签。迁移最后答复未符合 DONE 格式，过程中额外发起一次无效的批量复核。指针准备事件与系统覆盖层已经确认，未截屏核对指针像素。报告中的 `pairedCorrect` 和 `pairedSuccess` 分别比较双方都落盘正确和双方都严格通过的任务。
+- [直接执行的集成检查](bench/office/direct-checks.jsonl) 用 `npm run check:office` 复现，不发起模型请求。整篇替换、批量迁移、批量读取后写文档均已在真实应用落盘通过。首次审计发现多个窗口，检查脚本现在仅在无输入且标题唯一时选择目标。
 - [复杂任务首轮](bench/office/baseline-result.json) 在 `08b79f8` 的插件上跑了 12 个真实会话。Writer 对账、Writer 到 Chrome 的选项迁移、Chrome 到 Writer 的审计，每个任务两套数据。严格通过内置 2/6、插件 4/6，独立落盘正确 3/6、4/6。只有书签迁移两对都成功，插件总耗时中位数低 36.1%，首动作慢约 90 毫秒。对账两边均失败，插件两次都错误报完成。
 - [自然请求复测](bench/apps/natural-router-result.json) 是更简单的单应用任务，`08b79f8` 内置 3/6、插件 6/6。修复前 [574b823](bench/apps/natural-handoff-result.json) 两边均为 2/6。每组只有 6 次，结果仍会波动。
-- 新的 `observe.table` 做精确筛选、计算和去重，`apply.items` 支持批量打开菜单、查阅后取消或更新并逐项核对。见 [README.md](README.md) 和 [批量测试](test/dialogs.test.js)。静态计划提交只接受精确按钮标题，规划器刷新时补读最后一次导航。上述完整配对早于这些改动。
+- `observe.table` 做精确筛选、计算和去重，`apply.items` 支持批量打开菜单、查阅后取消或更新并逐项核对。见 [README.md](README.md) 和 [批量测试](test/dialogs.test.js)。静态计划提交只接受精确按钮标题，规划器刷新时补读最后一次导航。整篇文档兼容修复 `e4890c2` 晚于上述在线配对。
 - 之前独立测试只启用后台电脑操作，未加载 DSH 原生指针。现在 `bench:office` 默认加载静态虚拟指针，不移动用户鼠标。用 `FLOW_POINTER=animated` 显示轨迹，`FLOW_POINTER=off` 复现无动画基线。标准预设 `status.pointerOverlay` 可检查注册。在已有组件的 Desktop 不要重复加载。按键和粘贴没有指针轨迹，轮次结束会清除指针。
 - [单独的指针试次](bench/office/pointer-interrupted.json) 已确认动画服务注册、进程启动和两组 15 / 14 次指针事件。插件第三项保存前系统锁屏，第三项未写入。此记录没有进入上述 12 次。新脚本在遇到锁屏时标记 `interruption`。尚未核实肉眼可见效果或动画额外延迟。
 - 之前的 2048 长局仍是反例。10000 分目标内置约 741 秒达到，插件 900 秒最高 6608。详见下方历史记录。
 
-- 用户要求按功能分层提交，遵循 Conventional Commits。代码、注释和发布文案使用中性表述，不写参考项目的仓库名或来源叙述。保留适用的许可与署名要求。
+- 按功能分层提交，遵循 Conventional Commits。保留适用的许可与署名要求。
 - [README.md](README.md) 讲安装、指令和权限。[SKILL.md](SKILL.md) 是提供给 DSH 模型的操作说明。[BENCHMARK.md](BENCHMARK.md) 有测试口径、失败样本及完整表格。
 - [dsh-skydive@0.2.0](https://www.npmjs.com/package/dsh-skydive/v/0.2.0) 已公开发布。发布时回查了 npm 的 `latest` 和 SHA-512，并按包名在独立 DSH Web 配置下载安装、验证入口。用户日常配置未修改。此次发布已完成，无需重发。本轮没有修改版本号；下一版再更新版本、README 和发布范围。
 - 本机 `dist/` 的旧包被 Git 忽略。旧包 `dsh-cua-flow` 注册同名工具，同一配置避免并装。
-- 交接时 `npm test` 有 130 项通过。新增测试覆盖字段回显误判、相似按钮、编号变化、错误保存、中断、长程守卫、方向键别名、聚焦报告和结果重算。
+- 交接时 `npm test` 有 135 项通过。新增测试覆盖字段回显误判、相似按钮、编号变化、错误保存、中断、长程守卫、方向键别名、聚焦报告和结果重算。
 
 ## 先前版本的实测结果
 
@@ -105,7 +108,7 @@ macOS 26 和相应命令行开发工具，默认关闭。选择明确窗口后�
 
 ## 复现
 
-在仓库根目录运行。无额外 npm 运行依赖。交接时 `npm test` 有 130 项通过。先跑不消耗在线额度的检查。
+在仓库根目录运行。无额外 npm 运行依赖。交接时 `npm test` 有 135 项通过。先跑不消耗在线额度的检查。
 
 ```sh
 git status --short --branch
@@ -113,7 +116,7 @@ npm test
 npm pack --dry-run --cache .local/npm-cache
 ```
 
-下列为可选本机基准；电脑操作需要解锁桌面、DSH 辅助功能权限和 Apple 命令行工具。语音脚本只使用合成文件。需要测试指定压缩包时给电脑操作脚本设置 `FLOW_PACKAGE` 为绝对路径，否则使用当前仓库。
+下列为可选本机基准。电脑操作需要解锁桌面、DSH 辅助功能权限和 Apple 命令行工具。语音脚本只使用合成文件。需要测试指定压缩包时给电脑操作脚本设置 `FLOW_PACKAGE` 为绝对路径，否则使用当前仓库。
 
 ```sh
 export DSH_CLI="${DSH_CLI:-/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh}"
@@ -121,10 +124,13 @@ FLOW_SAMPLES=16 npm run bench:macos
 npm run bench:voice
 ```
 
-以下会使用本机 DSH 在线模型额度；脚本建立临时 `DSH_HOME`，由 DSH 读取已有凭证。无需复制或打印密钥。需要中文 Chrome 和 LibreOffice，测试中保持桌面解锁（建议 `caffeinate -d -i -m -u`），避免操作测试窗口和剪贴板。原始日志留在已忽略的 `.local/`，提交前只保留审核过的脱敏记录。
+除 `check:office` 外，以下命令会使用本机 DSH 在线模型额度。脚本建立临时 `DSH_HOME`，由 DSH 读取已有凭证。无需复制或打印密钥。需要中文 Chrome 和 LibreOffice，测试中保持桌面解锁（建议 `caffeinate -d -i -m -u`），避免操作测试窗口和剪贴板。原始日志留在已忽略的 `.local/`，提交前只保留审核过的脱敏记录。
 
 ```sh
 mkdir -p .local
+npm run check:office
+FLOW_WORKFLOW=1 FLOW_TRIALS=1 npm run bench:office > .local/office-guided.log 2>&1
+node bench/online/report.js < .local/office-guided.log > .local/office-guided.json
 FLOW_TRIALS=2 npm run bench:office > .local/office.log 2>&1
 node bench/online/report.js < .local/office.log > .local/office.json
 FLOW_TRIALS=2 FLOW_WORKFLOW=0 npm run bench:apps > .local/standard.log
@@ -144,7 +150,7 @@ node bench/online/report.js < .local/online.log > .local/online.json
 
 ## 下一步建议，按优先顺序
 
-1. **在解锁桌面上重跑新版复杂任务。** 两组同一指针设置，保留每个完整会话。先看 `workflows` 中的 `table`、`editItems`、`inspectItems` 请求，再看独立文件判定、误报完成、保存次数、共同成功任务的时间。计数反映请求，实际结果以落盘核查为准。先用 `FLOW_ONLY=rollout FLOW_TRIALS=1 npm run bench:office` 验证 Chrome 本地化标签。
-2. **核对指针和性能。** 让测试窗口可见，记录静态和动画两种反馈的实际显示情况。比较同一版 `FLOW_POINTER=off` 和 `static`。目前没有指针可见性的逐帧证据。完整重跑单应用自然请求，检查新增工具说明是否影响模式选择和首动作。
+1. **让模型在自然请求里用上批量入口。** 两套迁移、两套审计都没有自动使用 `items`。在成功识别首个对话框后提示可复用的真实标签，继续核对最终状态与字段，减少重复读取。避免猜测未知操作或绕过授权。复测时把 `FLOW_WORKFLOW=1` 的结果单列。
+2. **扩展任务和样本。** 使用更多数据变体，与同一个版本的 `FLOW_POINTER=off`、`static` 交叉测量。当前没有量出指针额外开销。对照报告注明插件版本和提示条件，同时保留超限、误报、保存次数及共同通过子集。下一轮为整篇替换兼容修复补在线数据。
 3. **10000 分长局已有内置通过、插件未通过的配对结果。** 内置 `cua_run_code` 用程序化棋盘解析和搜索，在 741 秒达到 10000 分（88 工具/90 模型）；插件 `cua_flow` 用满 900 秒，最高 6608 分（358 工具/360 模型，约 390 秒达到峰值后 Game Over 重开）。要继续让插件通过，需要把策略计算放进可复用的程序化路径，或让规划器具备真正的局面评估；只加提示或增加时长暂时不够。建议补多轮配对、加入分阶段目标、验证 Game Over/重开后的 `bestScore` 累计，并补图片查询和网站、真实下载/打开结果、画布版 2048 的 `vision` 路径、多标签/多窗口及内容级图像验收。长程宿主可继续补中途锁屏后的显式暂停/重试记录，不要用工具回执替代 DevTools 验证。
 4. **补语音端到端测试。** 用合成输入先串起面板、DSH、临时应用和独立验收。真人输入由用户主动开启麦克风。分别测首段转写、确认至首动作、停止至最后一次派发，验证同音词更正和任务中断后不会继续提交。当前无回执多轮已打通到 `task`，但面板 UI 自动化、音频文件进入面板和停止时间线仍未实现。
