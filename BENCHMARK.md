@@ -2,6 +2,8 @@
 
 [返回首页](README.md) · [复现方法](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/README.md) · [跨应用逐次记录](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/natural-static-result.json)
 
+**npm 0.3.0 的四类新任务**中，DSH 内置 CUA 和 DSH-SkyDive 均通过 3/8。插件的首次输入提交中位数从内置的 4.35 秒降到 2.55 秒，包含失败的整轮中位数从 22.86 秒升到 30.35 秒。双方共同通过的两份清单用时从 16.10 秒降到 6.07 秒。另一次先激活办公窗口的对照中，内置通过 3/4，插件通过 2/4。[逐次结果、误报与窗口焦点](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/scenarios/README.md)
+
 **同一开发版的 20 次办公实测**使用了两套新的业务数据，内置通过 5/10，Skydive 通过 9/10。两组各有一次误报完成。双方都通过的 5 对全部来自双窗口，Skydive 首次输入提前 1.73 秒，整轮节省 4.63 秒，降幅 28.9%。三项均为逐对计算后的中位数。[逐次记录、输入间隔与保存核验](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/fresh.md)
 
 **另录的 6 个会话**复用了其中一套数据。双方都写对 13/13 项。Skydive 对账快 16.43 秒，审计快 11.35 秒，但迁移书签时超出调用上限，严格通过 2/3，内置通过 3/3。[分任务计时与本地回放方法](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/fresh.md#另录的三组办公对照)

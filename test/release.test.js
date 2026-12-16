@@ -6,7 +6,7 @@ import { validate } from '../src/run.js'
 import { validateVoice } from '../src/voice/session.js'
 import { compile } from '../src/workflow.js'
 import { name } from '../src/plugin.js'
-import { report, score } from '../bench/online/report.js'
+import { report, score, summarize } from '../bench/online/report.js'
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
 
@@ -27,7 +27,7 @@ test('package identity, DSH patch and install instructions agree', () => {
 })
 
 test('published benchmark reports recompute from every recorded trial', () => {
-  const files = ['online', 'apps', 'long', 'office'].flatMap(dir =>
+  const files = ['online', 'apps', 'long', 'office', 'scenarios'].flatMap(dir =>
     readdirSync(new URL('../bench/' + dir, import.meta.url)).filter(file => file.endsWith('.json')).map(file => dir + '/' + file))
   assert.ok(files.length)
   for (const file of files) {
@@ -36,6 +36,16 @@ test('published benchmark reports recompute from every recorded trial', () => {
       assert.equal(row.success, score(row, row).success)
       assert.equal(row.firstMs === null, row.inputs.length === 0)
       assert.ok(row.firstMs <= row.totalMs)
+      if (data.route.suite === 'scenarios') {
+        assert.equal(row.correct, row.evidence.correct)
+        assert.equal(row.verified, row.evidence.correct)
+        assert.ok(row.firstReceiptMs === null ||
+          (row.firstMs !== null && row.firstMs <= row.firstReceiptMs && row.firstReceiptMs <= row.totalMs))
+        if (row.success) {
+          assert.equal(row.evidence.completed, row.evidence.required)
+          assert.notEqual(row.evidence.preserved, false)
+        }
+      }
       if (row.interaction) {
         const { inputMs, saves } = row.interaction
         assert.equal(inputMs.length, row.inputs.length)
@@ -57,6 +67,24 @@ test('published benchmark reports recompute from every recorded trial', () => {
     }
     const log = ['ROUTE ' + JSON.stringify(data.route), ...data.rows.map(row => 'TRIAL ' + JSON.stringify(row))]
     assert.deepEqual(report(log.join('\n')), data)
+  }
+})
+
+test('the scenario table includes every release attempt and excludes separate focus and candidate runs', () => {
+  const docs = read('bench/scenarios/README.md')
+  const rows = ['browser', 'office'].flatMap(file => {
+    const data = JSON.parse(read('bench/scenarios/' + file + '-result.json'))
+    assert.ok(!data.route.activate && data.route.repetitions === 2)
+    return data.rows
+  })
+  const table = docs.split('\n').filter(line => line.startsWith('| ')).slice(2, 7)
+  const seconds = ms => (Math.round(ms / 10) / 100).toFixed(2)
+  for (const [i, task] of ['tabs', 'todos', 'calc', 'slides', null].entries()) {
+    const { builtin, flow } = summarize(rows.filter(r => !task || r.task === task))
+    const pair = [builtin, flow]
+    const expected = [...pair.map(r => r.successes + '/' + r.trials),
+      ...pair.map(r => seconds(r.firstMs.median)), ...pair.map(r => seconds(r.totalMs.median))]
+    assert.deepEqual(table[i].split('|').slice(2, -1).map(s => s.trim()), expected)
   }
 })
 

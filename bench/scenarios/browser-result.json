@@ -1,0 +1,906 @@
+{
+  "route": {
+    "provider": "deepseek-official",
+    "model": "deepseek-flash",
+    "suite": "scenarios",
+    "repetitions": 2,
+    "tasks": [
+      "tabs",
+      "todos"
+    ],
+    "limits": {
+      "tools": 36,
+      "models": 60,
+      "timeout": 120000
+    },
+    "natural": true,
+    "reasoningEffort": "off",
+    "pointer": "static"
+  },
+  "all": {
+    "builtin": {
+      "trials": 4,
+      "successes": 2,
+      "verified": 2,
+      "falseDone": 2,
+      "mistakes": 0,
+      "firstMs": {
+        "n": 4,
+        "median": 3955.5,
+        "p90": 4929
+      },
+      "totalMs": {
+        "n": 4,
+        "median": 12432.5,
+        "p90": 17279
+      },
+      "tools": {
+        "n": 4,
+        "median": 14,
+        "p90": 20
+      },
+      "models": {
+        "n": 4,
+        "median": 16,
+        "p90": 22
+      },
+      "ops": {},
+      "plans": {
+        "n": 4,
+        "median": 0,
+        "p90": 0
+      }
+    },
+    "flow": {
+      "trials": 4,
+      "successes": 3,
+      "verified": 3,
+      "falseDone": 1,
+      "mistakes": 0,
+      "firstMs": {
+        "n": 4,
+        "median": 2221,
+        "p90": 2669
+      },
+      "totalMs": {
+        "n": 4,
+        "median": 10592.5,
+        "p90": 28564
+      },
+      "tools": {
+        "n": 4,
+        "median": 10,
+        "p90": 32
+      },
+      "models": {
+        "n": 4,
+        "median": 12,
+        "p90": 34
+      },
+      "ops": {
+        "observe": 21,
+        "act": 35
+      },
+      "plans": {
+        "n": 4,
+        "median": 0,
+        "p90": 0
+      },
+      "actionModes": {
+        "background": 35
+      }
+    }
+  },
+  "pairedSuccess": {
+    "builtin": {
+      "trials": 2,
+      "successes": 2,
+      "verified": 2,
+      "falseDone": 0,
+      "mistakes": 0,
+      "firstMs": {
+        "n": 2,
+        "median": 4263,
+        "p90": 4929
+      },
+      "totalMs": {
+        "n": 2,
+        "median": 16096,
+        "p90": 17279
+      },
+      "tools": {
+        "n": 2,
+        "median": 18.5,
+        "p90": 20
+      },
+      "models": {
+        "n": 2,
+        "median": 20.5,
+        "p90": 22
+      },
+      "ops": {},
+      "plans": {
+        "n": 2,
+        "median": 0,
+        "p90": 0
+      }
+    },
+    "flow": {
+      "trials": 2,
+      "successes": 2,
+      "verified": 2,
+      "falseDone": 0,
+      "mistakes": 0,
+      "firstMs": {
+        "n": 2,
+        "median": 1975,
+        "p90": 2020
+      },
+      "totalMs": {
+        "n": 2,
+        "median": 6070.5,
+        "p90": 6155
+      },
+      "tools": {
+        "n": 2,
+        "median": 4.5,
+        "p90": 5
+      },
+      "models": {
+        "n": 2,
+        "median": 6.5,
+        "p90": 7
+      },
+      "ops": {
+        "observe": 3,
+        "act": 6
+      },
+      "plans": {
+        "n": 2,
+        "median": 0,
+        "p90": 0
+      },
+      "actionModes": {
+        "background": 6
+      }
+    }
+  },
+  "byTask": {
+    "tabs": {
+      "builtin": {
+        "trials": 2,
+        "successes": 0,
+        "verified": 0,
+        "falseDone": 2,
+        "mistakes": 0,
+        "firstMs": {
+          "n": 2,
+          "median": 3464.5,
+          "p90": 4314
+        },
+        "totalMs": {
+          "n": 2,
+          "median": 8958,
+          "p90": 9952
+        },
+        "tools": {
+          "n": 2,
+          "median": 10.5,
+          "p90": 11
+        },
+        "models": {
+          "n": 2,
+          "median": 12.5,
+          "p90": 13
+        },
+        "ops": {},
+        "plans": {
+          "n": 2,
+          "median": 0,
+          "p90": 0
+        }
+      },
+      "flow": {
+        "trials": 2,
+        "successes": 1,
+        "verified": 1,
+        "falseDone": 1,
+        "mistakes": 0,
+        "firstMs": {
+          "n": 2,
+          "median": 2545.5,
+          "p90": 2669
+        },
+        "totalMs": {
+          "n": 2,
+          "median": 21797,
+          "p90": 28564
+        },
+        "tools": {
+          "n": 2,
+          "median": 23.5,
+          "p90": 32
+        },
+        "models": {
+          "n": 2,
+          "median": 25.5,
+          "p90": 34
+        },
+        "ops": {
+          "observe": 18,
+          "act": 29
+        },
+        "plans": {
+          "n": 2,
+          "median": 0,
+          "p90": 0
+        },
+        "actionModes": {
+          "background": 29
+        }
+      }
+    },
+    "todos": {
+      "builtin": {
+        "trials": 2,
+        "successes": 2,
+        "verified": 2,
+        "falseDone": 0,
+        "mistakes": 0,
+        "firstMs": {
+          "n": 2,
+          "median": 4263,
+          "p90": 4929
+        },
+        "totalMs": {
+          "n": 2,
+          "median": 16096,
+          "p90": 17279
+        },
+        "tools": {
+          "n": 2,
+          "median": 18.5,
+          "p90": 20
+        },
+        "models": {
+          "n": 2,
+          "median": 20.5,
+          "p90": 22
+        },
+        "ops": {},
+        "plans": {
+          "n": 2,
+          "median": 0,
+          "p90": 0
+        }
+      },
+      "flow": {
+        "trials": 2,
+        "successes": 2,
+        "verified": 2,
+        "falseDone": 0,
+        "mistakes": 0,
+        "firstMs": {
+          "n": 2,
+          "median": 1975,
+          "p90": 2020
+        },
+        "totalMs": {
+          "n": 2,
+          "median": 6070.5,
+          "p90": 6155
+        },
+        "tools": {
+          "n": 2,
+          "median": 4.5,
+          "p90": 5
+        },
+        "models": {
+          "n": 2,
+          "median": 6.5,
+          "p90": 7
+        },
+        "ops": {
+          "observe": 3,
+          "act": 6
+        },
+        "plans": {
+          "n": 2,
+          "median": 0,
+          "p90": 0
+        },
+        "actionModes": {
+          "background": 6
+        }
+      }
+    }
+  },
+  "rows": [
+    {
+      "group": "builtin",
+      "task": "tabs",
+      "pair": 1,
+      "firstMs": 2615,
+      "firstReceiptMs": 2720,
+      "totalMs": 9952,
+      "inputs": [
+        "click",
+        "click",
+        "click",
+        "click",
+        "click",
+        "invoke",
+        "invoke"
+      ],
+      "reads": 11,
+      "approvals": 1,
+      "tools": [
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code"
+      ],
+      "ops": [],
+      "models": 13,
+      "plans": 0,
+      "errors": [],
+      "end": "completed",
+      "claimed": true,
+      "verified": false,
+      "evidence": {
+        "correct": false,
+        "completed": 3,
+        "required": 4,
+        "preserved": true,
+        "focused": true,
+        "unexpected": false
+      },
+      "correct": false,
+      "attempts": 1,
+      "mistakes": 0,
+      "adherent": true,
+      "success": false
+    },
+    {
+      "group": "flow",
+      "task": "tabs",
+      "pair": 1,
+      "firstMs": 2422,
+      "firstReceiptMs": 2529,
+      "totalMs": 28564,
+      "inputs": [
+        "click",
+        "click",
+        "click",
+        "click",
+        "click",
+        "click",
+        "click",
+        "click",
+        "click",
+        "pressKey",
+        "click"
+      ],
+      "reads": 40,
+      "approvals": 1,
+      "tools": [
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow"
+      ],
+      "ops": [
+        "observe",
+        "act",
+        "act",
+        "act",
+        "act",
+        "act",
+        "act",
+        "act",
+        "observe",
+        "act",
+        "observe",
+        "act",
+        "observe",
+        "act",
+        "observe",
+        "act",
+        "observe",
+        "observe",
+        "act",
+        "observe",
+        "observe",
+        "observe",
+        "act",
+        "act",
+        "observe",
+        "act",
+        "observe",
+        "act",
+        "act",
+        "observe",
+        "act",
+        "observe"
+      ],
+      "models": 34,
+      "plans": 0,
+      "errors": [
+        "TOOL_ERROR",
+        "TOOL_ERROR",
+        "TOOL_ERROR",
+        "TOOL_ERROR",
+        "TOOL_ERROR",
+        "TOOL_ERROR"
+      ],
+      "end": "completed",
+      "claimed": true,
+      "verified": true,
+      "actionModes": [
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background"
+      ],
+      "evidence": {
+        "correct": true,
+        "completed": 4,
+        "required": 4,
+        "preserved": true,
+        "focused": true,
+        "unexpected": false
+      },
+      "correct": true,
+      "attempts": 1,
+      "mistakes": 0,
+      "adherent": true,
+      "success": true
+    },
+    {
+      "group": "flow",
+      "task": "todos",
+      "pair": 1,
+      "firstMs": 2020,
+      "firstReceiptMs": 2146,
+      "totalMs": 5986,
+      "inputs": [
+        "typeText",
+        "pressKey",
+        "typeText",
+        "pressKey",
+        "typeText",
+        "pressKey",
+        "typeText",
+        "pressKey",
+        "click",
+        "click"
+      ],
+      "reads": 18,
+      "approvals": 5,
+      "tools": [
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow"
+      ],
+      "ops": [
+        "observe",
+        "act",
+        "act",
+        "act"
+      ],
+      "models": 6,
+      "plans": 0,
+      "errors": [],
+      "end": "completed",
+      "claimed": true,
+      "verified": true,
+      "actionModes": [
+        "background",
+        "background",
+        "background"
+      ],
+      "evidence": {
+        "correct": true,
+        "completed": 4,
+        "required": 4,
+        "count": 4,
+        "all": true,
+        "editing": false,
+        "remaining": 2,
+        "onPage": true
+      },
+      "correct": true,
+      "attempts": 1,
+      "mistakes": 0,
+      "adherent": true,
+      "success": true
+    },
+    {
+      "group": "builtin",
+      "task": "todos",
+      "pair": 1,
+      "firstMs": 3597,
+      "firstReceiptMs": 3648,
+      "totalMs": 14913,
+      "inputs": [
+        "typeText",
+        "pressKey",
+        "typeText",
+        "pressKey",
+        "typeText",
+        "pressKey",
+        "typeText",
+        "pressKey",
+        "click",
+        "click"
+      ],
+      "reads": 11,
+      "approvals": 1,
+      "tools": [
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code"
+      ],
+      "ops": [],
+      "models": 19,
+      "plans": 0,
+      "errors": [
+        "CODE_RUN_FAILED"
+      ],
+      "end": "completed",
+      "claimed": true,
+      "verified": true,
+      "evidence": {
+        "correct": true,
+        "completed": 4,
+        "required": 4,
+        "count": 4,
+        "all": true,
+        "editing": false,
+        "remaining": 2,
+        "onPage": true
+      },
+      "correct": true,
+      "attempts": 1,
+      "mistakes": 0,
+      "adherent": true,
+      "success": true
+    },
+    {
+      "group": "flow",
+      "task": "tabs",
+      "pair": 2,
+      "firstMs": 2669,
+      "firstReceiptMs": 2770,
+      "totalMs": 15030,
+      "inputs": [
+        "click",
+        "click",
+        "click",
+        "click",
+        "click",
+        "click",
+        "click",
+        "click",
+        "click",
+        "click"
+      ],
+      "reads": 24,
+      "approvals": 1,
+      "tools": [
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow"
+      ],
+      "ops": [
+        "observe",
+        "act",
+        "act",
+        "observe",
+        "act",
+        "act",
+        "act",
+        "act",
+        "act",
+        "act",
+        "act",
+        "observe",
+        "act",
+        "observe",
+        "act"
+      ],
+      "models": 17,
+      "plans": 0,
+      "errors": [
+        "TOOL_ERROR"
+      ],
+      "end": "completed",
+      "claimed": true,
+      "verified": false,
+      "actionModes": [
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background",
+        "background"
+      ],
+      "evidence": {
+        "correct": false,
+        "completed": 4,
+        "required": 4,
+        "preserved": false,
+        "focused": true,
+        "unexpected": false
+      },
+      "correct": false,
+      "attempts": 1,
+      "mistakes": 0,
+      "adherent": true,
+      "success": false
+    },
+    {
+      "group": "builtin",
+      "task": "tabs",
+      "pair": 2,
+      "firstMs": 4314,
+      "firstReceiptMs": 4328,
+      "totalMs": 7964,
+      "inputs": [
+        "invoke",
+        "invoke",
+        "invoke",
+        "invoke",
+        "invoke",
+        "invoke",
+        "invoke",
+        "invoke"
+      ],
+      "reads": 12,
+      "approvals": 1,
+      "tools": [
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code"
+      ],
+      "ops": [],
+      "models": 12,
+      "plans": 0,
+      "errors": [
+        "CODE_RUN_FAILED"
+      ],
+      "end": "completed",
+      "claimed": true,
+      "verified": false,
+      "evidence": {
+        "correct": false,
+        "completed": 3,
+        "required": 4,
+        "preserved": false,
+        "focused": true,
+        "unexpected": false
+      },
+      "correct": false,
+      "attempts": 1,
+      "mistakes": 0,
+      "adherent": true,
+      "success": false
+    },
+    {
+      "group": "builtin",
+      "task": "todos",
+      "pair": 2,
+      "firstMs": 4929,
+      "firstReceiptMs": 5007,
+      "totalMs": 17279,
+      "inputs": [
+        "typeText",
+        "pressKey",
+        "typeText",
+        "pressKey",
+        "typeText",
+        "pressKey",
+        "typeText",
+        "pressKey",
+        "click",
+        "click"
+      ],
+      "reads": 12,
+      "approvals": 1,
+      "tools": [
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code",
+        "cua_run_code"
+      ],
+      "ops": [],
+      "models": 22,
+      "plans": 0,
+      "errors": [],
+      "end": "completed",
+      "claimed": true,
+      "verified": true,
+      "evidence": {
+        "correct": true,
+        "completed": 4,
+        "required": 4,
+        "count": 4,
+        "all": true,
+        "editing": false,
+        "remaining": 2,
+        "onPage": true
+      },
+      "correct": true,
+      "attempts": 1,
+      "mistakes": 0,
+      "adherent": true,
+      "success": true
+    },
+    {
+      "group": "flow",
+      "task": "todos",
+      "pair": 2,
+      "firstMs": 1930,
+      "firstReceiptMs": 1992,
+      "totalMs": 6155,
+      "inputs": [
+        "typeText",
+        "pressKey",
+        "typeText",
+        "pressKey",
+        "typeText",
+        "pressKey",
+        "typeText",
+        "pressKey",
+        "click",
+        "click"
+      ],
+      "reads": 19,
+      "approvals": 5,
+      "tools": [
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow",
+        "cua_flow"
+      ],
+      "ops": [
+        "observe",
+        "act",
+        "act",
+        "act",
+        "observe"
+      ],
+      "models": 7,
+      "plans": 0,
+      "errors": [],
+      "end": "completed",
+      "claimed": true,
+      "verified": true,
+      "actionModes": [
+        "background",
+        "background",
+        "background"
+      ],
+      "evidence": {
+        "correct": true,
+        "completed": 4,
+        "required": 4,
+        "count": 4,
+        "all": true,
+        "editing": false,
+        "remaining": 2,
+        "onPage": true
+      },
+      "correct": true,
+      "attempts": 1,
+      "mistakes": 0,
+      "adherent": true,
+      "success": true
+    }
+  ]
+}
