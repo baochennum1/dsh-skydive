@@ -69,6 +69,21 @@ test('the npm archive contains the DSH bundle and self-contained user guides', t
   }
 })
 
+test('the README badge matches the package and both demos support reduced motion', () => {
+  const { version } = JSON.parse(read('package.json'))
+  const badge = read('docs/assets/npm.svg')
+  assert.ok(badge.includes('>v' + version + '</text>'))
+  for (const [lang, file] of [['zh', 'README.md'], ['en', 'docs/README.en.md']]) {
+    const page = read(file)
+    const demo = 'assets/rename.' + lang + '.svg'
+    assert.ok(page.includes('alt="npm v' + version + '"'))
+    assert.ok(page.includes(demo))
+    const svg = read('docs/' + demo)
+    assert.match(svg, /prefers-reduced-motion:\s*reduce/)
+    assert.doesNotMatch(svg, /<script|href="(?!#)/)
+  }
+})
+
 test('the handover replay uses the input timestamps of the first successful sample', async () => {
   const { handover } = await import('../bench/office/handover.js')
   const { rows } = JSON.parse(read('bench/office/extended-natural-result.json'))

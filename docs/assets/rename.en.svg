@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="386" viewBox="0 0 640 386" role="img" aria-labelledby="title desc">
+  <title id="title">Rename a bookmark</title>
+  <desc id="desc">Illustration. Open Edit, change Project draft to Project docs, keep the URL and save.</desc>
+  <defs>
+    <linearGradient id="sky" x1=".12" y1="0" x2=".68" y2="1">
+      <stop stop-color="#c8e9ff"/><stop offset=".44" stop-color="#e3efff"/><stop offset=".87" stop-color="#b6ccff"/><stop offset="1" stop-color="#99baff"/>
+    </linearGradient>
+    <linearGradient id="slope" x2=".88" y2=".45"><stop stop-color="#9abdfc"/><stop offset=".5" stop-color="#7999f0"/><stop offset="1" stop-color="#516de5"/></linearGradient>
+    <linearGradient id="tip" x2=".75" y2=".95"><stop stop-color="#54dbfc"/><stop offset=".45" stop-color="#3384ff"/><stop offset="1" stop-color="#5143e4"/></linearGradient>
+    <clipPath id="reveal"><rect x="224" y="154" width="111" height="36" class="typed"/></clipPath>
+    <clipPath id="round"><rect width="640" height="386" rx="20"/></clipPath>
+    <filter id="shadow" x="-30%" y="-40%" width="160%" height="200%"><feDropShadow dx="0" dy="10" stdDeviation="13" flood-color="#143e8b" flood-opacity=".23"/></filter>
+    <filter id="floating" x="-30%" y="-40%" width="160%" height="200%"><feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#16295a" flood-opacity=".22"/></filter>
+    <filter id="lift" x="-60%" y="-60%" width="220%" height="240%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#3045a6" flood-opacity=".34"/></filter>
+    <g id="more" fill="#5c6579"><circle cy="-6" r="1.9"/><circle r="1.9"/><circle cy="6" r="1.9"/></g>
+    <g id="file"><path d="M0 2Q0 0 2 0H13L21 8V25Q21 27 19 27H2Q0 27 0 25Z" fill="#407afa"/><path d="M13 0V8H21" fill="#a7c9ff"/><path d="M5 13H16M5 18H14" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round"/></g>
+  </defs>
+  <style>
+    text {font:500 18px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;fill:#192337}
+    .headline {font-size:28px;font-weight:680;letter-spacing:-.7px;fill:#102853}
+    .header {font-size:17px;font-weight:600}
+    .url {font-size:15px;fill:#647089}
+    .small {font-size:16px}
+    .light {fill:#fff}
+    .accent {fill:#255acb}
+    .motion {animation:8s ease-in-out infinite both}
+    .pointer {animation-name:pointer}
+    .tap {animation-name:tap;transform-origin:1px 1px}
+    .list {animation-name:list}
+    .highlight {animation-name:highlight}
+    .bar {animation-name:bar}
+    .popup {animation-name:popup;transform-origin:561px 229px}
+    .editor {animation-name:editor;transform-origin:320px 215px}
+    .choose {animation-name:choose}
+    .start {animation-name:start}
+    .end {animation-name:end}
+    .before {animation-name:before}
+    .after {animation-name:after}
+    .field {animation-name:field}
+    .typed {transform-origin:224px 172px;animation:typed 8s steps(12,end) infinite both}
+    .press {animation-name:press}
+    .hidden {opacity:0}
+    @keyframes start {0%,25%,98%,100%{opacity:1}29%,94%{opacity:0}}
+    @keyframes choose {0%,27%,67%,100%{opacity:0}31%,63%{opacity:1}}
+    @keyframes end {0%,66%,94%,100%{opacity:0}70%,91%{opacity:1}}
+    @keyframes before {0%,38%,99%,100%{opacity:1}39%,94%{opacity:0}}
+    @keyframes after {0%,63%,97%,100%{opacity:0}64%,93%{opacity:1}}
+    @keyframes list {0%,63%,98%,100%{opacity:1}64%,96%{opacity:0}}
+    @keyframes highlight {0%,9%,29%,95%,100%{opacity:0}13%,25%,65%,89%{opacity:1}}
+    @keyframes bar {0%,23%,70%,100%{opacity:1}26%,67%{opacity:0}}
+    @keyframes popup {0%,12%,26%,100%{opacity:0;transform:scale(.94)}15%,23%{opacity:1;transform:scale(1)}}
+    @keyframes editor {0%,24%,69%,100%{opacity:0;transform:translateY(5px) scale(.97)}28%,65%{opacity:1;transform:none}}
+    @keyframes field {0%,37%,100%{opacity:1}39%,98%{opacity:0}}
+    @keyframes typed {0%,39%,100%{transform:scaleX(0)}49%,99%{transform:scaleX(1)}}
+    @keyframes press {0%,61%,65%,100%{opacity:0}63%{opacity:1}}
+    @keyframes tap {0%,10%,14%,20%,24%,61%,65%,100%{transform:scale(1)}12%,22%,63%{transform:scale(.79)}}
+    @keyframes pointer {
+      0%,3%,100%{transform:translate(458px,275px)}
+      11%,14%{transform:translate(563px,228px)}
+      21%,24%{transform:translate(488px,256px)}
+      34%,49%{transform:translate(427px,172px)}
+      56%{transform:translate(403px,220px)}
+      62%,66%{transform:translate(470px,285px)}
+      76%,88%{transform:translate(494px,252px)}
+    }
+    @media (prefers-reduced-motion:reduce){.motion,.typed{animation:none}.pointer{transform:translate(563px,228px)}}
+  </style>
+  <g clip-path="url(#round)">
+    <rect width="640" height="386" fill="url(#sky)"/>
+    <path fill="#fff" opacity=".36" d="M0 98Q129 79 262 180T640 162V386H0Z"/>
+    <path fill="#8dbbff" opacity=".55" d="M0 178C218 245 312 310 640 81V386H0Z"/>
+    <path fill="url(#slope)" d="M0 205C124 221 368 433 640 168V386H0Z"/>
+    <path d="M0 369C282 304 402 436 640 257V386H0Z" fill="#5072e4" opacity=".62"/>
+    <g text-anchor="middle">
+      <text class="headline motion start" x="320" y="49">Rename “Project draft” to “Project docs”</text>
+      <text class="headline hidden motion choose" x="320" y="49">Change the name. Keep the URL.</text>
+      <text class="headline hidden motion end" x="320" y="49">Saved. Same URL.</text>
+    </g>
+    <rect x="36" y="79" width="568" height="261" rx="15" fill="#fff" filter="url(#shadow)"/>
+    <g transform="translate(62 104)"><circle r="6.4" fill="#ff6059"/><circle cx="20" r="6.4" fill="#ffbd44"/><circle cx="40" r="6.4" fill="#28c840"/></g>
+    <text x="320" y="110" text-anchor="middle" class="header motion bar">Bookmarks</text>
+    <path d="M36 129H604" stroke="#e5eaf3"/>
+    <rect class="motion highlight" x="50" y="199" width="540" height="60" rx="9" fill="#eaf1ff"/>
+    <g transform="translate(74 151)">
+      <rect width="27" height="27" rx="8" fill="#ff9757"/>
+      <path d="m6 19 6-11 4 7 2-3 4 7Z" fill="#fff"/>
+    </g>
+    <text x="119" y="160">Design assets</text><text x="119" y="181" class="url">design.example.com/assets</text>
+    <g transform="translate(77 215)"><use href="#file"/></g>
+    <text x="119" y="224" class="motion list">Project draft</text>
+    <text x="119" y="224" class="motion after hidden accent">Project docs</text>
+    <text x="119" y="245" class="url">docs.example.com/project</text>
+    <g class="motion end hidden"><circle cx="516" cy="229" r="11" fill="#13a27c"/><path d="m511 229 3.5 3.5 6.5-7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g transform="translate(74 279)">
+      <rect width="27" height="27" rx="8" fill="#22bba5"/>
+      <path d="m6 13 5 5 10-10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <text x="119" y="288">Release checklist</text><text x="119" y="309" class="url">team.example.com/release</text>
+    <use href="#more" x="564" y="165"/><use href="#more" x="564" y="229"/><use href="#more" x="564" y="293"/>
+    <g class="motion popup hidden">
+      <rect x="417" y="232" width="148" height="86" rx="10" fill="#fff" stroke="#dce4f3" filter="url(#floating)"/>
+      <rect x="423" y="238" width="136" height="37" fill="#ecf3ff" rx="6"/>
+      <text x="440" y="263" class="small">Edit</text><text x="440" y="300" class="small">Copy URL</text>
+    </g>
+    <g class="motion editor hidden">
+      <rect x="36" y="79" width="568" height="261" rx="15" fill="#1c3159" opacity=".19"/>
+      <rect x="120" y="101" width="400" height="218" rx="14" fill="#fff" stroke="#e1e8f7" filter="url(#floating)"/>
+      <text x="145" y="135" class="header">Edit bookmark</text>
+      <text x="145" y="178" class="small">Name</text><text x="145" y="229" class="small">URL</text>
+      <rect x="210" y="152" width="285" height="39" rx="7" fill="white" stroke="#437cfb" stroke-width="2"/>
+      <rect x="210" y="204" width="285" height="39" rx="7" fill="white" stroke="#d0d7e3" stroke-width="1.5"/>
+      <rect x="221" y="159" class="motion field" width="108" height="25" rx="3" fill="#cce0ff"/>
+      <text x="224" y="178" class="motion before">Project draft</text>
+      <text x="224" y="178" clip-path="url(#reveal)">Project docs</text>
+      <text x="224" y="229" class="small">docs.example.com/project</text>
+      <text x="351" y="289" class="small">Cancel</text>
+      <rect x="415" y="265" width="80" height="36" rx="18" fill="#3469f6"/>
+      <rect class="motion press hidden" x="415" y="265" width="80" height="36" rx="18" fill="#214ec3"/>
+      <text x="455" y="289" class="small light" text-anchor="middle">Save</text>
+    </g>
+    <g class="motion pointer" transform="translate(563 228)">
+      <g class="motion tap">
+        <g transform="translate(34 34) rotate(180) scale(1.5)" filter="url(#lift)">
+          <path d="M2 8.5 5 11.5M8.5 2l3 3M2.4 2.4l7 7" fill="none" stroke="#66ddff" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M5.9 14.9 12.6 12.6 14.9 5.9c.5-1.7 2.9-1.7 3.4.1l4 14.1a1.8 1.8 0 0 1-2.2 2.2L6 18.3c-1.8-.5-1.8-2.9-.1-3.4Z" fill="url(#tip)" stroke="#fff" stroke-width="1.55"/>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

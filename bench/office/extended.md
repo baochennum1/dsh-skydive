@@ -26,6 +26,10 @@
 | 交接 2 | 4.11 / 24.11 / 0/9 | 4.05 / 50.01 / 9/9 | Skydive |
 | 盘点 2 | 4.75 / 38.66 / 7/7 | 4.16 / 72.25 / 0/7 | 内置 |
 
+![交接 1 的一次实测。SkyDive 读取清单、更新书签、写回报告，9 项核验通过。](../../docs/assets/handover.zh.svg)
+
+图中跟踪了 4 条书签中的一条。时间轴上的 36 个刻度对应这次任务的原生输入，按记录时间以 8 倍速回放。[English diagram](../../docs/assets/handover.en.svg)
+
 **没有双方都通过的任务。** 内置通过 1/4，正确 12/32 项。插件通过 3/4，正确 25/32 项。首次输入中位数分别为 4.56 s 和 4.87 s，插件慢 313 ms。包含失败的整轮中位数为 50.40 s 和 46.58 s，不能据此宣称完成相同工作快了多少。两组均未误报完成或改动非目标内容。
 
 **使用时会感觉怎样？** 交接 1 的插件组发出 36 次原生输入，最长两次输入间隔 2.56 s，最后一次输入至结束 1.95 s。内置组分别为 16 次、22.22 s 和 40.62 s，且未完成书签修改。盘点 2 则是插件遇阻，最后一次输入后又等了 39.25 s。两组的外层请求中位数是内置 48 次、插件 46.5 次。自动答复的授权请求中位数分别为 2 次、5 次。后者更多，实际有人审批时可能增加等待。指针准备事件只表示宿主收到相关操作。
@@ -67,4 +71,4 @@ node bench/online/report.js < .local/extended.log > .local/extended.json
 node bench/office/pairs.js < .local/extended.json
 ```
 
-可选 `FLOW_PACKAGE` 指定本地插件包，`FLOW_ONLY=handover` 或 `inventory` 指定任务，`FLOW_GROUP=flow` 或 `builtin` 只跑一组。单组没有配对结果。首页图由 `node bench/office/handover.js` 根据首轮交接的第一条就绪记录和实际输入时间生成。显示的是流程示意，未使用桌面截图。
+可选 `FLOW_PACKAGE` 指定本地插件包，`FLOW_ONLY=handover` 或 `inventory` 指定任务，`FLOW_GROUP=flow` 或 `builtin` 只跑一组。单组没有配对结果。上方的交接示意图由 `node bench/office/handover.js` 根据首轮交接的第一条就绪记录和实际输入时间生成，未使用桌面截图。
