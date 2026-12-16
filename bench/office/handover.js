@@ -16,6 +16,8 @@ assert.ok(row.success && row.completed === row.required && row.inputs.length ===
 // The playhead follows recorded time at 8x with a short pause at the end.
 export function handover(lang) {
   const zh = lang === 'zh'
+  // The final 20% of the animation holds the last frame.
+  const cycleSeconds = row.totalMs / 1000 / 8 / 0.8
   const total = (row.totalMs / 1000).toFixed(2) + ' s'
   const title = zh ? '三窗口交接' : 'Three-window handover'
   const description = zh ? '一次实测，时间轴上每个刻度代表一次原生输入。' : 'One trial. Each tick is a native input.'
@@ -40,7 +42,7 @@ export function handover(lang) {
   <style>
     text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;fill:#142445;font-size:19px;font-weight:500}
     .small{font-size:17px;fill:#506485}.strong{font-weight:650}.title{font-size:26px;font-weight:660}.value{font-size:21px;font-weight:650;fill:#275acf}
-    .head{animation:play ${(row.totalMs / 800).toFixed(3)}s linear infinite}
+    .head{animation:play ${cycleSeconds.toFixed(3)}s linear infinite}
     @keyframes play{0%{transform:translateX(0)}80%,100%{transform:translateX(790px)}}
     @media (prefers-reduced-motion:reduce){.head{display:none}}
   </style>

@@ -78,5 +78,8 @@ test('the handover replay uses the input timestamps of the first successful samp
     assert.equal(svg, handover(lang), 'Regenerate with node bench/office/handover.js')
     assert.equal(svg.match(/269v16/g).length, sample.inputs.length)
     assert.ok(svg.includes((sample.totalMs / 1000).toFixed(2) + ' s'))
+    const cycle = Number(svg.match(/animation:play ([\d.]+)s/)[1])
+    const moving = Number(svg.match(/(\d+)%,100%\{transform:translateX/)[1]) / 100
+    assert.ok(Math.abs(cycle * moving * 8 - sample.totalMs / 1000) < 0.005)
   }
 })
