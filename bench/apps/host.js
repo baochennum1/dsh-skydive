@@ -72,7 +72,7 @@ export async function prepareWindow(spec, app, { program, intervalMs = 300, conn
   return await waitForSetup('Window did not initialize: ' + spec.task, async () => {
     return await program('var ws=(await a.getWindows()).filter(x=>x.isOnScreen&&x.title);var w;' +
       'for(const x of ws){const c=await a.getWindow(x.windowId);const t=(await c.getAccessibilityTree()).slice(0,11500);' +
-      'if(t.includes(' + JSON.stringify(setupReady[spec.task]) + ')){w=c;inspect(t);break}}')
+      'if(t.includes(' + JSON.stringify(spec.readyText ?? setupReady[spec.task]) + ')){w=c;inspect(t);break}}')
   }, { timeoutMs: contentMs, intervalMs })
 }
 

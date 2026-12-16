@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 root="$PWD"
+entry=apps
+if [[ "${FLOW_COMPLEX:-0}" == 1 ]]; then entry=office; fi
 cli="${DSH_CLI:-/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh}"
 credential="${DSH_HOME:-$HOME/.dsh}/.credentials.yaml"
 work=$(mktemp -d /private/tmp/desktop-apps.XXXXXXXX)
@@ -26,7 +28,7 @@ cat > "$work/test.yml" <<EOF2
     - id: cua-macos
       name: '@deepseek-ai/dsh-cua-macos'
     - id: app-bench
-      name: $(node -p 'JSON.stringify(process.argv[1])' "$root/bench/apps/host.js")
+      name: $(node -p 'JSON.stringify(process.argv[1])' "$root/bench/$entry/host.js")
 EOF2
 cd "$work/empty"
 "$cli" headless --patch "$work/test.yml" "Isolated application benchmark"

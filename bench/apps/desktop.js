@@ -41,10 +41,12 @@ export async function launch(folder, task, data) {
 <item oor:path="/org.openoffice.Office.Common/Misc"><prop oor:name="ShowTipOfTheDay" oor:op="fuse"><value>false</value></prop></item>
 <item oor:path="/org.openoffice.Office.Common/Misc"><prop oor:name="FirstRun" oor:op="fuse"><value>false</value></prop></item>
 </oor:items>`)
-    const doc = join(folder, 'Quarterly.odt')
-    writeFileSync(join(folder, 'Quarterly.txt'), data.original.join('\n') + '\n')
+    const base = data.documentName ?? 'Quarterly'
+    const doc = join(folder, base + '.odt')
+    const source = join(folder, base + '.txt')
+    writeFileSync(source, data.original.join('\n') + '\n')
     const flags = ['-env:UserInstallation=' + pathToFileURL(profile).href, '--nologo', '--nofirststartwizard', '--norestore']
-    const convert = spawn(libre, [...flags, '--headless', '--convert-to', 'odt', '--outdir', folder, join(folder, 'Quarterly.txt')], { stdio: 'ignore' })
+    const convert = spawn(libre, [...flags, '--headless', '--convert-to', 'odt', '--outdir', folder, source], { stdio: 'ignore' })
     await new Promise((resolve, reject) => { convert.on('exit', resolve); convert.on('error', reject) })
     child = spawn(libre, [...flags, doc], { stdio: 'ignore' })
   } else {
@@ -54,7 +56,8 @@ export async function launch(folder, task, data) {
     for (const [i, key] of ['bookmark_bar', 'other', 'synced'].entries()) {
       roots[key] = { type: 'folder', id: String(i + 1), name: key, children: [] }
     }
-    roots.bookmark_bar.children.push({ type: 'url', id: '4', name: 'Project notes', url: 'https://example.invalid/notes' })
+    const items = data.bookmarks ?? [{ name: 'Project notes', url: 'https://example.invalid/notes' }]
+    roots.bookmark_bar.children = items.map(({ name, url }, index) => ({ type: 'url', id: String(index + 4), name, url }))
     writeFileSync(join(initial, 'Bookmarks'), JSON.stringify({ version: 1, roots }))
     child = spawn(chrome, ['--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check',
       '--disable-background-networking', '--disable-sync', '--disable-extensions', '--force-renderer-accessibility',

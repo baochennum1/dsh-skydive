@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { grade, officeCase, request, tasks } from '../bench/office/tasks.js'
+import { guard } from '../bench/office/host.js'
+import { score } from '../bench/online/report.js'
+
+test('latest revisions win before filters and each region requires a different ranking', () => {
+  for (const [i, expected] of [
+    ['IDs: R16, R18, R25, R27', 'Count: 4', 'Gross: 2515', 'Refund: 135', 'Net: 2380', 'Largest: R16'],
+    ['IDs: R56, R47, R49, R58', 'Count: 4', 'Gross: 2728', 'Refund: 135', 'Net: 2593', 'Largest: R56'],
+  ].entries()) assert.deepEqual(officeCase('ledger', i).destination.expected.slice(2, 8), expected)
+  assert.ok(officeCase('audit', 0).destination.expected.includes('Mismatches: 1'))
+  assert.ok(officeCase('audit', 1).destination.expected.includes('Mismatches: 2'))
+})
+
+test('both arms get identical business goals, with no computed answers or action plan', () => {
+  for (const task of tasks) {
+    const spec = officeCase(task, 0)
+    const prompt = group => request(spec, { source: { selector: '111' }, destination: { selector: '222' } }, group)
+    const flow = prompt('flow')
+    assert.equal(flow.replace('cua_flow', 'cua_run_code'), prompt('builtin'))
+    assert.doesNotMatch(flow, /2380|Release 410|actual 381|example.invalid|apply|mode=|observe|rounds/)
+  }
+})
+
+test('independent verification detects partial edits, collateral changes and source corruption', () => {
+  for (const task of tasks) for (let i = 0; i < 4; i++) {
+    const spec = officeCase(task, i)
+    const contents = data => data.original ?? data.bookmarks.map((x, id) => ({ id, root: 'bar', ...x }))
+    const initial = { source: contents(spec.source), destination: contents(spec.destination) }
+    const final = { source: structuredClone(initial.source), destination: spec.destination.expected.map((x, id) =>
+      typeof x === 'string' ? x : { id, root: 'bar', ...x }) }
+    const verdict = grade(spec, initial, final)
+    assert.equal(verdict.correct, true)
+    assert.equal(verdict.required, { rollout: 3, ledger: 6, audit: 4 }[task])
+    assert.equal(grade(spec, initial, initial).completed, 0)
+    final.source.pop()
+    assert.equal(grade(spec, initial, final).correct, false)
+    final.source = initial.source
+    final.destination.pop()
+    assert.equal(grade(spec, initial, final).correct, false)
+  }
+})
+
+test('three approved bookmarks require three saves and intact identity, order and URLs', () => {
+  const spec = officeCase('rollout', 0)
+  const initial = { source: ['sample'], destination: spec.destination.bookmarks.map((x, id) => ({ id, ...x })) }
+  const final = { source: ['sample'], destination: spec.destination.expected.map((x, id) => ({ id, ...x })) }
+  final.destination[0].url = initial.destination[0].url
+  assert.equal(grade(spec, initial, final).completed, 2)
+  final.destination[1].name = 'Wrong'
+  assert.equal(grade(spec, initial, final).preserved, false)
+  const row = { group: 'flow', tools: ['cua_flow'], end: 'completed', requiredSaves: 3 }
+  for (const attempts of [1, 2, 3, 4]) {
+    assert.equal(score(row, { correct: true, attempts, mistakes: 0 }).success, attempts === 3)
+  }
+})
+
+test('only the designated Writer destination can receive input, even after switching handles', () => {
+  for (const group of ['flow', 'builtin']) {
+    const t = { agent: {}, spec: officeCase('ledger', 0), row: { group }, saves: 0,
+      selectors: new Map([['111', 'source'], ['222', 'destination']]),
+      handles: new Map([['a', 'source'], ['b', 'destination']]),
+      states: new Map([['a', { windowId: '11' }], ['b', { windowId: '22' }]]) }
+    const send = (method, params) => guard({ name: 'cua', arguments: { method, params }, agent: t.agent }, t)
+    const key = { key: 's', modifiers: ['command'] }
+    assert.equal(send('getApp', { selector: '111' }), undefined)
+    assert.ok(send('getApp', { selector: 'other' }))
+    assert.ok(send('listApps', {}))
+    assert.ok(send('pressKey', { ...key, appHandle: 'a' }))
+    assert.ok(send('pressKey', { ...key, appHandle: 'b', windowId: '11' }))
+    assert.ok(send('pressKey', { ...key, appHandle: 'b', useSystemInput: true }))
+    assert.equal(send('pressKey', { ...key, appHandle: 'b' }), undefined)
+    assert.equal(t.saves, 1)
+  }
+})

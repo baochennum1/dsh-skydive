@@ -7,7 +7,7 @@ export function score(row, { correct, attempts, mistakes }) {
   const assigned = row.group === 'flow' ? 'cua_flow' : 'cua_run_code'
   const adherent = row.tools.length > 0 && row.tools.every(t => t === assigned)
   return { correct, attempts, mistakes, adherent,
-    success: correct && attempts === 1 && !mistakes && adherent && row.end === 'completed' }
+    success: correct && attempts === (row.requiredSaves ?? 1) && !mistakes && adherent && row.end === 'completed' }
 }
 
 function timing(values) {

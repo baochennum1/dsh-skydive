@@ -19,7 +19,7 @@ test('package identity, DSH patch and install instructions agree', () => {
 })
 
 test('published benchmark reports recompute from every recorded trial', () => {
-  const files = ['online', 'apps', 'long'].flatMap(dir =>
+  const files = ['online', 'apps', 'long', 'office'].flatMap(dir =>
     readdirSync(new URL('../bench/' + dir, import.meta.url)).filter(file => file.endsWith('.json')).map(file => dir + '/' + file))
   assert.ok(files.length)
   for (const file of files) {
