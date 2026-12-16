@@ -145,3 +145,11 @@ The standard preset retains up to 20 recent calls for the current agent. Times a
 Run `npm test` with Node.js 22 or later. The offline suite checks execution, examples, benchmark records and package contents. Desktop runs and live-model benchmarks are separate.
 
 Detailed guides in Chinese cover [configuration](configuration.md), [tool parameters](reference.md), [reproducing the benchmark](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/README.md) and [contributing](https://github.com/howtomakeaname/dsh-skydive/blob/main/CONTRIBUTING.md).
+
+## Acknowledgments
+
+Thanks to ChatGPT’s **SkyDive** and [Freefall](https://github.com/walidboulanouar/freefall) for inspiring how DSH Skydive streams desktop actions.
+
+## Usage restrictions
+
+**DSH Skydive is for research and educational purposes only. Commercial use is prohibited.** Third-party projects and components remain subject to their respective licenses.

@@ -149,3 +149,11 @@ Skydive 打开对应菜单，定位「名称」字段，填入新值并回读。
 仓库没有第三方 npm 运行依赖。检出源码后运行 `npm test` 可离线校验执行逻辑、文档示例、基准记录和打包内容。真实桌面和在线模型测试单独运行。
 
 [贡献指南](https://github.com/howtomakeaname/dsh-skydive/blob/main/CONTRIBUTING.md) · [高级配置](docs/configuration.md) · [报告问题](https://github.com/howtomakeaname/dsh-skydive/issues)
+
+## 致谢
+
+感谢 ChatGPT 的 **SkyDive** 和 [Freefall](https://github.com/walidboulanouar/freefall) 为本项目的流式电脑操作设计提供灵感。
+
+## 使用限制
+
+**DSH Skydive 仅供研究与学习，不得用于任何商业用途。** 第三方项目及组件遵循各自的许可条款。
