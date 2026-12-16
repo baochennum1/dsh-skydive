@@ -35,6 +35,19 @@ const entries = pairs => list(pairs).map(pair => {
   return pair.map(clean)
 })
 
+// Models sometimes return a single before/after document pair. Keep its
+// positional meaning: unordered line substitutions could edit a different file.
+function documentStep(replacements) {
+  const first = list(replacements)[0]
+  if (replacements.length === 1 && Array.isArray(first) && first.length === 2 &&
+      first.every(s => typeof s === 'string' && s.includes('\n'))) {
+    const [before, after] = first.map(text => text.split(/\r?\n/).map(clean))
+    if (before.length !== after.length) throw new Error('Whole document replacement must preserve line count')
+    return 'replace-document ' + JSON.stringify(before.map((line, i) => [line, after[i]]))
+  }
+  return 'replace-lines ' + JSON.stringify(entries(replacements))
+}
+
 function dialogs(items, path, submit, read) {
   if (!list(items).length || items.length > 6 || !list(path).length) throw new Error('Use 1..6 items and a shared path')
   const button = clean(submit).trim()
@@ -88,7 +101,7 @@ export function compile(args) {
   if (submit !== undefined) lines.push('submit ' + clean(submit))
   if (replacements !== undefined) {
     if (lines.length) throw new Error('Document replacement must be the only workflow')
-    lines.push('key cmd+a', 'replace-lines ' + JSON.stringify(entries(replacements)), 'key cmd+s')
+    lines.push('key cmd+a', documentStep(replacements), 'key cmd+s')
   }
   return { ...base, op: 'act', plan: lines.join('\n') }
 }

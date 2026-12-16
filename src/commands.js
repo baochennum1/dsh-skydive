@@ -83,13 +83,14 @@ export function command(line) {
           !/^(?:[a-z0-9._,;\-=/\[\]]|f(?:[1-9]|1[0-9]|20)|enter|return|tab|space|esc|escape|backspace|delete|forwarddelete|up|down|left|right|home|end|pageup|pagedown)$/.test(key)) invalid()
       return { op, key, mods }
     }
-    case 'replace-lines': {
+    case 'replace-document': case 'replace-lines': {
       let changes
       try { changes = JSON.parse(text()) } catch { invalid() }
       if (!Array.isArray(changes) || changes.length < 1 || changes.length > limits.lines ||
           changes.some(pair => !Array.isArray(pair) || pair.length !== 2 ||
             pair.some(s => typeof s !== 'string' || !s || /[\x00-\x1f\x7f]/.test(s))) ||
-          new Set(changes.map(([key]) => key)).size !== changes.length) invalid()
+          (op === 'replace-document' ? changes.length < 2 :
+            new Set(changes.map(([key]) => key)).size !== changes.length)) invalid()
       return { op, changes }
     }
     case 'paste-json': {

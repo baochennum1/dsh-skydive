@@ -102,6 +102,8 @@ macOS 的独立 headless 配置已加载电脑操作、同时缺少 `ui-cua` 和
 
 macOS 上也可在已核对内容的纯文本编辑窗口中单独传 `replacements`。此操作会全选、粘贴修订后的段落，核对全文后发送 ⌘S，需要授权。仅适用于单个短文档，具体限制见下文。保存结果需独立核对，键盘派发成功不保证磁盘已更新。
 
+开发版还兼容仅含一对完整旧文和新文的 `replacements`。前后必须行数相同，最多 32 行，且编译后的单条命令不超过 4096 字符。插件按位置核对完整选区和旧文，任何一行有差异都会在粘贴前停止。普通逐行替换仍要求旧行唯一。
+
 ```json
 {"op":"apply","app":"Example","mode":"background","replacements":[["Owner: Sam","Owner: Lee"]],"query":"AXTextArea"}
 ```

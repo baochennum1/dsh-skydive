@@ -262,7 +262,7 @@ export async function run(args, driver, signal, stats = metrics()) {
           trace.push({ op: step.op, preview: step, approval: true })
           continue
         }
-        edit = replaceLines(surface.view, step.changes)
+        edit = replaceLines(surface.view, step.changes, step.op === 'replace-document')
         step = { op: 'paste', text: edit.text }
       }
       if (named) {

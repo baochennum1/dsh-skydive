@@ -27,14 +27,22 @@ function lines(view, selected) {
   return result
 }
 
-export function replaceLines(view, changes) {
+export function replaceLines(view, changes, wholeDocument = false) {
   const before = lines(view, true)
   if (!before) throw new Error('Select all plain-text paragraphs and check the selection before replacing lines')
-  const replacements = new Map(changes)
-  for (const old of replacements.keys()) {
-    if (before.filter(line => line === old).length !== 1) throw new Error('Each source line must occur exactly once')
+  let text
+  if (wholeDocument) {
+    if (before.length !== changes.length || before.some((line, i) => line !== changes[i][0])) {
+      throw new Error('Whole document must match the exact selected paragraphs in order')
+    }
+    text = changes.map(([, line]) => line).join('\n')
+  } else {
+    const replacements = new Map(changes)
+    for (const old of replacements.keys()) {
+      if (before.filter(line => line === old).length !== 1) throw new Error('Each source line must occur exactly once')
+    }
+    text = before.map(line => replacements.get(line) ?? line).join('\n')
   }
-  const text = before.map(line => replacements.get(line) ?? line).join('\n')
   if (text.length > 4096) throw new Error('Replacement exceeds the selection limit')
   return { text, verify: next => lines(next, false)?.join('\n') === text }
 }

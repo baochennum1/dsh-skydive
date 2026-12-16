@@ -101,3 +101,46 @@ test('document replacement accepts an independent receipt and still rejects fiel
     assert.equal(result.status, saved ? 'matched' : 'unverified')
   }
 })
+
+test('a full document pair is positional, with exact selected text and a verified single save', async () => {
+  const initial = ['Team', 'Pending', 'Pending']
+  const next = ['Team', 'Ready', 'key cmd+q']
+  const args = compile({ ...request, replacements: [[initial.join('\r\n'), next.join('\n')]] })
+  assert.equal(args.plan.split('\n').length, 3)
+  const paragraphs = (lines, selected) => lines.map((s, i) =>
+    '- [' + i + '] AXTextArea ' + (selected ? 'selected ' : '') + 'valueWritable=true = "' + s +
+    '" selection=' + (selected ? '[0,' + s.length + '] selectedText="' + s + '"' : 'unavailable')).join('\n')
+  for (const scenario of ['changed', 'reordered', 'extra', 'partial', 'ignored', 'accepted']) {
+    const d = fixture(), call = d.call
+    const lines = scenario === 'changed' ? ['Team', 'Modified', 'Pending'] :
+      scenario === 'reordered' ? initial.toReversed() : scenario === 'extra' ? [...initial, 'Other'] : initial
+    d.tree = paragraphs(lines, false)
+    const inputs = []
+    d.call = async (method, params, signal) => {
+      if (method === 'pressKey') {
+        inputs.push(params.key)
+        if (params.key === 'a') d.tree = paragraphs(lines, scenario !== 'partial')
+      }
+      if (method === 'paste') {
+        assert.equal(params.text, next.join('\n'))
+        inputs.push('paste')
+        if (scenario !== 'ignored') d.tree = paragraphs(next, false)
+      }
+      return call(method, params, signal)
+    }
+    const result = run(args, d, new AbortController().signal)
+    if (scenario === 'accepted') {
+      assert.deepEqual((await result).paragraphs, next)
+      assert.deepEqual(inputs, ['a', 'paste', 's'])
+    } else if (scenario === 'ignored') {
+      assert.equal((await result).status, 'value-mismatch')
+      assert.deepEqual(inputs, ['a', 'paste'])
+    } else {
+      await assert.rejects(result, /exact selected|Select all/)
+      assert.deepEqual(inputs, ['a'])
+    }
+  }
+  for (const replacements of [[['A\nB', 'C\nD\nE']], [['A\nB', 'C']], [['A\nB', 'C\nD'], ['E', 'F']]]) {
+    assert.throws(() => compile({ ...request, replacements }))
+  }
+})
