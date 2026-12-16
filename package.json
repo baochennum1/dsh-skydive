@@ -34,7 +34,13 @@
     "profiles",
     "locale",
     "icon.svg",
-    "BENCHMARK.md"
+    "BENCHMARK.md",
+    "docs/README.en.md",
+    "docs/installation.md",
+    "docs/usage.md",
+    "docs/reference.md",
+    "docs/configuration.md",
+    "docs/voice.md"
   ],
   "dsh": {
     "bundle": {

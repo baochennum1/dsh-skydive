@@ -1,6 +1,6 @@
 # 性能与准确率
 
-[返回首页](README.md) · [复现方法](bench/README.md) · [跨应用逐次记录](bench/office/natural-static-result.json)
+[返回首页](README.md) · [复现方法](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/README.md) · [跨应用逐次记录](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/natural-static-result.json)
 
 **结论**　这次跨应用测试中，Skydive 完成了 6 个任务，DSH 内置工具完成了 3 个。双方都完成的 3 对里，Skydive 在对账上省了约 16 秒，在书签迁移和审计上各慢了约 2 秒。样本较少，耗时也受模型和网络影响。
 
@@ -35,17 +35,17 @@
 
 ## 提供批量用法后
 
-[补充实验](bench/office/guided-static-result.json) 给两组相同的界面标签和各自工具的合并调用方法，使用第一套数据各跑一次。两组都通过 3/3，整轮中位数为内置 24.92 s、Skydive 9.64 s。自然请求组没有主动使用 `apply.items`，这组成功批量修改和读取了书签。两组使用不同提示，结果单独统计。
+[补充实验](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/guided-static-result.json) 给两组相同的界面标签和各自工具的合并调用方法，使用第一套数据各跑一次。两组都通过 3/3，整轮中位数为内置 24.92 s、Skydive 9.64 s。自然请求组没有主动使用 `apply.items`，这组成功批量修改和读取了书签。两组使用不同提示，结果单独统计。
 
 ## 环境与计时
 
 - 2026-12-16，macOS arm64，Node.js 22，DSH 0.3.0-rc.2，官方 `deepseek-flash`，关闭推理，使用静态虚拟指针。两组使用隔离的真实应用和合成数据。
 - 使用 [14239f1](https://github.com/howtomakeaname/dsh-skydive/commit/14239f1) 打包的开发版。npm 0.2.0 和后续的整篇替换修复均未参与本组测试。
 - 从提交请求计时至首次原生输入和完整回复。模型、工具及相关等待计入耗时。应用启动、环境初始化、人工审批及独立评分不计时。每次最多 36 次外层调用、60 次模型请求、120 秒。
-- [完整方法与失败样本](bench/office/README.md) 包含早期对账错误、锁屏中断、逐任务用时和实际操作次数。
+- [完整方法与失败样本](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/README.md) 包含早期对账错误、锁屏中断、逐任务用时和实际操作次数。
 
 ## 更多实验
 
-[单应用任务](bench/apps/README.md) · [合成窗口](bench/online/README.md) · [长程浏览器](bench/long/README.md) · [单步调度](bench/README.md#单步执行开销) · [语音转写](bench/voice/README.md)
+[单应用任务](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/apps/README.md) · [合成窗口](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/online/README.md) · [长程浏览器](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/long/README.md) · [单步调度](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/README.md#单步执行开销) · [语音转写](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/voice/README.md)
 
-不同任务的结论有差异。例如，在 [2048 长局](bench/long/10k-result.json) 中，内置工具约 741 秒达到 10000 分，Skydive 在 900 秒内最高得到 6608 分。单步调度、语音转写和不调用模型的[真实窗口检查](bench/office/direct-checks.jsonl)也各自单独计量。
+不同任务的结论有差异。例如，在 [2048 长局](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/long/10k-result.json) 中，内置工具约 741 秒达到 10000 分，Skydive 在 900 秒内最高得到 6608 分。单步调度、语音转写和不调用模型的[真实窗口检查](https://github.com/howtomakeaname/dsh-skydive/blob/main/bench/office/direct-checks.jsonl)也各自单独计量。

@@ -1,0 +1,86 @@
+# 安装与排查
+
+[首页](../README.md) · [操作示例](usage.md) · [指针与高级配置](configuration.md) · [语音面板](voice.md)
+
+## 选择版本
+
+已验证的环境为 macOS arm64、DeepSeek Harness 0.3.0-rc.2、Node.js 22。插件通过 DSH 内置的电脑操作服务工作，无额外 npm 运行依赖。先确认系统已允许 DSH 使用辅助功能。只有需要截图时才需要屏幕录制权限。
+
+| 功能 | npm 0.2.0 | 本仓库 `main` |
+| --- | --- | --- |
+| 读取窗口、固定计划、流式规划 | 支持 | 支持 |
+| `apply` 表单、开关和逐行文档替换 | 支持 | 支持 |
+| 可选 macOS 语音面板 | 支持 | 支持 |
+| `task` 规划轮次 | 默认 1，最多 6，多轮需要 `until` | 默认 3，最多 12，`until` 可选 |
+| 批量菜单 `items`、表格计算 `table`、整篇替换 | 未包含 | 支持 |
+| `status.pointerOverlay` 注册信息 | 未包含 | 标准预设支持 |
+
+虚拟指针由 DSH 绘制。旧版插件即便没有 `pointerOverlay` 字段，宿主也可能已开启动画。
+
+## DSH Web
+
+### 1. 找到命令行入口
+
+如果终端能直接运行 `dsh`，后面的 `"$DSH"` 也可替换为 `dsh`。macOS 用户可以在同一个终端先设置变量。
+
+```sh
+DSH="$(command -v dsh || printf '%s' '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh')"
+```
+
+### 2. 安装一个版本
+
+**npm 发布版**
+
+```sh
+"$DSH" plugin --profile web add dsh-skydive@0.2.0
+```
+
+**源码版**
+
+已有源码时直接在仓库根目录运行最后三条命令。压缩包内的版本号可能与发布版相同，复现问题时请附上 `git rev-parse --short HEAD` 的输出。
+
+```sh
+git clone https://github.com/howtomakeaname/dsh-skydive.git
+cd dsh-skydive
+npm test
+archive="$(npm pack --silent)"
+"$DSH" plugin --profile web add "$PWD/$archive"
+```
+
+切换版本前先移除同一配置里的旧包。旧包名 `dsh-cua-flow` 和新包名 `dsh-skydive` 都会注册 `cua_flow`。
+
+### 3. 验证加载
+
+```sh
+"$DSH" web --dump-config | grep -A2 'id: cua-flow'
+```
+
+重启 DSH Web，在插件页启用「自动电脑操作」。新建会话，发送下面这句话。
+
+> 用 cua_flow 调用 status。只告诉我桌面是否锁定、有哪些可用操作和当前调用通道。不要打开应用或执行输入。
+
+结果中应有 `caps` 和 `transport`。先确认 `caps.sessionLocked` 为 `false`。再用 [windows 和 observe](usage.md) 确认目标窗口。
+
+## DSH Desktop
+
+Desktop 独立管理插件。按上面的源码版步骤运行到 `npm pack`，用 `printf '%s\n' "$PWD/$archive"` 查看本地包路径。在桌面应用的插件管理器中安装这个压缩包，启用自动电脑操作，再新建会话验证。Web 配置下的增删不会同步到 Desktop。
+
+## 常见问题
+
+| 现象 | 检查方法 |
+| --- | --- |
+| 找不到 `cua_flow` | 检查安装的 Web 或 Desktop 配置、重启后的新会话和当前工具预设 |
+| 返回 `ptc` | 按 [程序预设](configuration.md#程序预设) 初始化桥接，或使用标准预设 |
+| 只能看到计划 | 省略 `mode` 默认预览。核对目标并同意执行后，明确指定 `background` |
+| 返回 `select-window` | 用 `windows` 确认可见窗口，再传返回的 `windowId`。进程号只用作 `app` |
+| 后台操作看不到鼠标 | 检查 [DSH 虚拟指针](configuration.md#虚拟指针)。快捷键和粘贴没有指针轨迹 |
+| `items` 或 `table` 被拒绝 | 检查安装来源。npm 0.2.0 尚未包含这两个参数 |
+| 桌面锁定、应用拒绝访问或权限被拒 | 停止操作。解锁或在 DSH 中核实权限后，重新读取窗口再决定是否继续 |
+
+## 卸载
+
+Web 用户在同一个终端执行下列命令，再重启 Web。若启动时使用过 `--patch`，同时去掉对应参数。Desktop 用户在桌面插件管理器中移除插件。
+
+```sh
+"$DSH" plugin --profile web remove dsh-skydive
+```

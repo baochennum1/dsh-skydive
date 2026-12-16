@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
+import { command } from '../src/commands.js'
 import { validate } from '../src/run.js'
 import { validateVoice } from '../src/voice/session.js'
 import { compile } from '../src/workflow.js'
@@ -34,12 +35,23 @@ test('published benchmark reports recompute from every recorded trial', () => {
   }
 })
 
-test('README examples remain valid tool arguments', () => {
-  const examples = [...read('README.md').matchAll(/\x60\x60\x60json\n([^\n]+)\n/g)]
-  assert.ok(examples.length >= 6)
-  for (const [, body] of examples) {
-    const args = JSON.parse(body)
-    if (args.op === 'voice') validateVoice(args)
-    else validate(compile(args))
+test('multiline examples and individual command samples match the public grammar', () => {
+  const docs = ['README.md', ...JSON.parse(read('package.json')).files.filter(f => f.startsWith('docs/') && f.endsWith('.md'))]
+  const covered = new Set()
+  for (const path of docs) {
+    for (const [, body] of read(path).matchAll(/^```json\n([\s\S]*?)\n```$/gm)) {
+      const args = JSON.parse(body)
+      assert.doesNotThrow(() => {
+        if (args.op === 'voice') validateVoice(args)
+        else validate(compile(args))
+      }, path + ' ' + body)
+      covered.add(args.op)
+    }
   }
+  for (const op of ['windows', 'observe', 'watch', 'act', 'apply', 'task', 'history', 'voice']) {
+    assert.ok(covered.has(op), 'Missing example for ' + op)
+  }
+  const samples = read('docs/reference.md').match(/^```text\n([\s\S]*?)\n```$/m)
+  assert.ok(samples)
+  for (const line of samples[1].split('\n')) assert.doesNotThrow(() => command(line), line)
 })
