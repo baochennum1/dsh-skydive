@@ -48,6 +48,13 @@
         "n": 6,
         "median": 0,
         "p90": 0
+      },
+      "disk": {
+        "correct": 3,
+        "completed": 10,
+        "required": 26,
+        "sourceChanged": 0,
+        "otherItemsChanged": 0
       }
     },
     "flow": {
@@ -87,6 +94,13 @@
         "median": 0,
         "p90": 0
       },
+      "disk": {
+        "correct": 4,
+        "completed": 15,
+        "required": 26,
+        "sourceChanged": 0,
+        "otherItemsChanged": 0
+      },
       "actionModes": {
         "omitted": 8,
         "background": 52
@@ -125,6 +139,13 @@
         "n": 2,
         "median": 0,
         "p90": 0
+      },
+      "disk": {
+        "correct": 2,
+        "completed": 6,
+        "required": 6,
+        "sourceChanged": 0,
+        "otherItemsChanged": 0
       }
     },
     "flow": {
@@ -163,9 +184,106 @@
         "median": 0,
         "p90": 0
       },
+      "disk": {
+        "correct": 2,
+        "completed": 6,
+        "required": 6,
+        "sourceChanged": 0,
+        "otherItemsChanged": 0
+      },
       "actionModes": {
         "omitted": 2,
         "background": 27
+      }
+    }
+  },
+  "pairedCorrect": {
+    "builtin": {
+      "trials": 3,
+      "successes": 2,
+      "verified": 2,
+      "falseDone": 0,
+      "mistakes": 0,
+      "firstMs": {
+        "n": 3,
+        "median": 3953,
+        "p90": 4001
+      },
+      "totalMs": {
+        "n": 3,
+        "median": 26216,
+        "p90": 31081
+      },
+      "tools": {
+        "n": 3,
+        "median": 31,
+        "p90": 37
+      },
+      "models": {
+        "n": 3,
+        "median": 33,
+        "p90": 38
+      },
+      "ops": {},
+      "plans": {
+        "n": 3,
+        "median": 0,
+        "p90": 0
+      },
+      "disk": {
+        "correct": 3,
+        "completed": 10,
+        "required": 10,
+        "sourceChanged": 0,
+        "otherItemsChanged": 0
+      }
+    },
+    "flow": {
+      "trials": 3,
+      "successes": 3,
+      "verified": 3,
+      "falseDone": 0,
+      "mistakes": 0,
+      "firstMs": {
+        "n": 3,
+        "median": 3950,
+        "p90": 4183
+      },
+      "totalMs": {
+        "n": 3,
+        "median": 17356,
+        "p90": 19245
+      },
+      "tools": {
+        "n": 3,
+        "median": 18,
+        "p90": 23
+      },
+      "models": {
+        "n": 3,
+        "median": 20,
+        "p90": 25
+      },
+      "ops": {
+        "windows": 2,
+        "observe": 14,
+        "act": 41
+      },
+      "plans": {
+        "n": 3,
+        "median": 0,
+        "p90": 0
+      },
+      "disk": {
+        "correct": 3,
+        "completed": 10,
+        "required": 10,
+        "sourceChanged": 0,
+        "otherItemsChanged": 0
+      },
+      "actionModes": {
+        "omitted": 3,
+        "background": 38
       }
     }
   },
@@ -202,6 +320,13 @@
           "n": 2,
           "median": 0,
           "p90": 0
+        },
+        "disk": {
+          "correct": 0,
+          "completed": 0,
+          "required": 12,
+          "sourceChanged": 0,
+          "otherItemsChanged": 0
         }
       },
       "flow": {
@@ -238,6 +363,13 @@
           "n": 2,
           "median": 0,
           "p90": 0
+        },
+        "disk": {
+          "correct": 0,
+          "completed": 1,
+          "required": 12,
+          "sourceChanged": 0,
+          "otherItemsChanged": 0
         },
         "actionModes": {
           "omitted": 3,
@@ -277,6 +409,13 @@
           "n": 2,
           "median": 0,
           "p90": 0
+        },
+        "disk": {
+          "correct": 2,
+          "completed": 6,
+          "required": 6,
+          "sourceChanged": 0,
+          "otherItemsChanged": 0
         }
       },
       "flow": {
@@ -314,6 +453,13 @@
           "n": 2,
           "median": 0,
           "p90": 0
+        },
+        "disk": {
+          "correct": 2,
+          "completed": 6,
+          "required": 6,
+          "sourceChanged": 0,
+          "otherItemsChanged": 0
         },
         "actionModes": {
           "omitted": 2,
@@ -353,6 +499,13 @@
           "n": 2,
           "median": 0,
           "p90": 0
+        },
+        "disk": {
+          "correct": 1,
+          "completed": 4,
+          "required": 8,
+          "sourceChanged": 0,
+          "otherItemsChanged": 0
         }
       },
       "flow": {
@@ -391,6 +544,13 @@
           "n": 2,
           "median": 0,
           "p90": 0
+        },
+        "disk": {
+          "correct": 2,
+          "completed": 8,
+          "required": 8,
+          "sourceChanged": 0,
+          "otherItemsChanged": 0
         },
         "actionModes": {
           "omitted": 3,

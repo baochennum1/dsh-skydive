@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { grade, officeCase, request, tasks } from '../bench/office/tasks.js'
 import { guard } from '../bench/office/host.js'
-import { score } from '../bench/online/report.js'
+import { report, score } from '../bench/online/report.js'
 
 test('latest revisions win before filters and each region requires a different ranking', () => {
   for (const [i, expected] of [
@@ -91,4 +91,21 @@ test('workflow trials disclose matching UI labels and no task answers to either 
       assert.doesNotMatch(guided, /2380|R16|Release 410|actual 381|example.invalid|Atlas 121|\[52\]/)
     }
   }
+})
+
+test('paired disk correctness stays distinct from finishing under the tool budget', () => {
+  const lines = ['ROUTE ' + JSON.stringify({ suite: 'office', tasks: ['rollout'], repetitions: 3 })]
+  for (const pair of [1, 2, 3]) for (const group of ['builtin', 'flow']) {
+    const correct = group === 'flow' || pair !== 2
+    const row = { task: 'rollout', group, pair, correct, end: group === 'builtin' ? 'aborted' : 'completed',
+      tools: [group === 'flow' ? 'cua_flow' : 'cua_run_code'], totalMs: pair * 100, firstMs: 10, requiredSaves: 3,
+      sourceIntact: true, preserved: true, completed: correct ? 3 : 2, required: 3 }
+    if (group === 'builtin' && pair === 3) row.interruption = 'locked'
+    lines.push('TRIAL ' + JSON.stringify({ ...row, ...score(row, { correct, attempts: 3, mistakes: 0 }) }))
+  }
+  const result = report(lines.join('\n'))
+  assert.equal(result.pairedSuccess.flow.trials, 0)
+  assert.equal(result.pairedCorrect.flow.trials, 1)
+  assert.equal(result.pairedCorrect.builtin.totalMs.median, 100)
+  assert.deepEqual(result.all.builtin.disk, { correct: 2, completed: 8, required: 9, sourceChanged: 0, otherItemsChanged: 0 })
 })

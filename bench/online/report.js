@@ -34,6 +34,11 @@ export function summarize(rows) {
       firstMs: timing(data.map(r => r.firstMs)), totalMs: timing(data.map(r => r.totalMs)),
       tools: timing(data.map(r => r.tools.length)), models: timing(data.map(r => r.models)),
       ...(hasOps ? { ops: counts(data, 'ops'), plans: timing(data.map(r => r.plans)) } : {}),
+      ...(data.some(r => r.requiredSaves !== undefined) ? { disk: {
+        correct: count(r => r.correct), completed: data.reduce((n, r) => n + r.completed, 0),
+        required: data.reduce((n, r) => n + r.required, 0),
+        sourceChanged: count(r => !r.sourceIntact), otherItemsChanged: count(r => !r.preserved),
+      } } : {}),
       ...(data.some(r => r.interruption) ? { interruptions: count(r => r.interruption) } : {}),
       ...(data.some(r => r.workflows) ? { workflows: counts(data, 'workflows') } : {}),
       ...(data.some(r => Number.isInteger(r.pointerEvents)) ? {
@@ -55,15 +60,18 @@ export function report(log) {
     'Invalid run groups')
   const rows = records('TRIAL')
   const paired = []
+  const pairedCorrect = []
   assert.equal(rows.length, route.repetitions * tasks.length * groups.length, 'Incomplete run')
   for (let i = 1; i <= route.repetitions; i++) {
     for (const task of tasks) {
       const pair = rows.filter(r => r.pair === i && r.task === task)
       assert.deepEqual(pair.map(r => r.group).sort(), [...groups].sort())
+      if (pair.every(r => r.correct && !r.interruption)) pairedCorrect.push(...pair)
       if (pair.every(r => r.success)) paired.push(...pair)
     }
   }
   return { route, all: summarize(rows), pairedSuccess: summarize(paired),
+    ...(route.suite === 'office' && groups.length === 2 ? { pairedCorrect: summarize(pairedCorrect) } : {}),
     byTask: Object.fromEntries(tasks.map(t => [t, summarize(rows.filter(r => r.task === t))])), rows }
 }
 

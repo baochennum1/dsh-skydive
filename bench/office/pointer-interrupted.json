@@ -48,6 +48,13 @@
         "median": 0,
         "p90": 0
       },
+      "disk": {
+        "correct": 1,
+        "completed": 3,
+        "required": 3,
+        "sourceChanged": 0,
+        "otherItemsChanged": 0
+      },
       "pointerEvents": 15
     },
     "flow": {
@@ -85,6 +92,13 @@
         "median": 0,
         "p90": 0
       },
+      "disk": {
+        "correct": 0,
+        "completed": 2,
+        "required": 3,
+        "sourceChanged": 0,
+        "otherItemsChanged": 0
+      },
       "pointerEvents": 14,
       "actionModes": {
         "background": 12
@@ -92,6 +106,62 @@
     }
   },
   "pairedSuccess": {
+    "builtin": {
+      "trials": 0,
+      "successes": 0,
+      "verified": 0,
+      "falseDone": 0,
+      "mistakes": 0,
+      "firstMs": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      },
+      "totalMs": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      },
+      "tools": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      },
+      "models": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      }
+    },
+    "flow": {
+      "trials": 0,
+      "successes": 0,
+      "verified": 0,
+      "falseDone": 0,
+      "mistakes": 0,
+      "firstMs": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      },
+      "totalMs": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      },
+      "tools": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      },
+      "models": {
+        "n": 0,
+        "median": null,
+        "p90": null
+      }
+    }
+  },
+  "pairedCorrect": {
     "builtin": {
       "trials": 0,
       "successes": 0,
@@ -181,6 +251,13 @@
           "median": 0,
           "p90": 0
         },
+        "disk": {
+          "correct": 1,
+          "completed": 3,
+          "required": 3,
+          "sourceChanged": 0,
+          "otherItemsChanged": 0
+        },
         "pointerEvents": 15
       },
       "flow": {
@@ -217,6 +294,13 @@
           "n": 1,
           "median": 0,
           "p90": 0
+        },
+        "disk": {
+          "correct": 0,
+          "completed": 2,
+          "required": 3,
+          "sourceChanged": 0,
+          "otherItemsChanged": 0
         },
         "pointerEvents": 14,
         "actionModes": {
