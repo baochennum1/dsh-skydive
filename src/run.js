@@ -6,12 +6,13 @@ import { describe, locate, postcondition, rebind } from './controls.js'
 import { replaceLines, visibleParagraphs } from './paragraphs.js'
 import { decode } from './stream.js'
 import { formGoal } from './workflow.js'
+import { evaluateTable, parseTable, validateTable } from './table.js'
 import { contains, publicFrame, resolve, satisfies, Surface } from './surface.js'
 
 const now = () => performance.now()
 const modes = ['preview', 'guide', 'background', 'drive']
 const operations = ['status', 'apps', 'windows', 'observe', 'watch', 'act', 'task', 'stop', 'history']
-const options = ['op', 'app', 'windowId', 'mode', 'plan', 'goal', 'until', 'frame', 'query', 'vision', 'screenOnly', 'rounds', 'timeoutMs', 'reuseMs']
+const options = ['op', 'app', 'windowId', 'mode', 'plan', 'goal', 'until', 'frame', 'query', 'vision', 'screenOnly', 'rounds', 'timeoutMs', 'reuseMs', 'table']
 const triggers = new Set(['find', 'invoke', 'click', 'menu', 'save'])
 const passive = new Set(['done', 'refresh', 'wait', 'expect', 'show'])
 
@@ -46,6 +47,10 @@ export function validate(args) {
   if (args.vision !== undefined && typeof args.vision !== 'boolean') throw new Error('Invalid vision flag')
   if (args.screenOnly !== undefined && typeof args.screenOnly !== 'boolean') throw new Error('Invalid screenOnly flag')
   if (args.screenOnly && (args.until || args.query)) throw new Error('Screen-only observations cannot match AX text')
+  if (args.table !== undefined) {
+    if (args.op !== 'observe' || args.query || args.screenOnly || args.vision) throw new Error('Use table only on an unfiltered AX observation')
+    validateTable(args.table)
+  }
   for (const [key, max] of [['reuseMs', 500], ['rounds', 12], ['timeoutMs', 15000]]) {
     if (args[key] !== undefined && (!Number.isInteger(args[key]) || args[key] < 1 || args[key] > max)) {
       throw new Error('Expected ' + key + ' in 1..' + max)
@@ -114,11 +119,17 @@ export async function run(args, driver, signal, stats = metrics()) {
   const surface = new Surface(call, target, signal, stats, args)
   let lastButton, savedText
   const readback = (view, prior) => {
+    if (args.table) {
+      if (view.secureFocus || view.incomplete) throw new Error('Incomplete or protected table')
+      if (args.frame && view.frame !== args.frame) throw new Error('Table changed. Observe the source again.')
+      return { frame: view.frame, capturedAt: view.time, table: evaluateTable(parseTable(visibleParagraphs(view)), args.table) }
+    }
     const frame = publicFrame(view, args.query, prior)
     if (args.query || view.secureFocus) return frame
     const paragraphs = visibleParagraphs(frame)
     if (!paragraphs) return frame
-    return { paragraphs, ...(savedText && { saveReadback:
+    const columns = parseTable(paragraphs)?.columns
+    return { ...(columns && { columns }), paragraphs, ...(savedText && { saveReadback:
       savedText === paragraphs.join('\n') ? 'unchanged-after-shortcut' : 'changed-after-shortcut' }), ...frame }
   }
   const buttonKey = (frame, name) => createHash('sha256').update(frame).update(name).digest('hex')
