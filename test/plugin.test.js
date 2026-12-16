@@ -451,3 +451,36 @@ test('spreadsheet guidance distinguishes an address from confirmed keyboard focu
   assert.match(hint(false, 'selection-mismatch'), /暂停输入/)
   assert.doesNotMatch(hint(false, 'preview'), /activeCell/)
 })
+
+for (const raw of [false, true]) {
+  test((raw ? 'native' : 'program') + ' menu reads and actions keep the expanded tree across the entire operation', async () => {
+    const { d, call } = harness({ raw })
+    const original = d.call
+    d.call = async (...args) => {
+      const [method, params] = args
+      const result = await original(...args)
+      if (method === 'getState' && params.includeMenus) {
+        result.tree += '\n  - [40] AXMenuItem "Next Page"\n  - [41] AXMenuItem disabled "Previous Page"'
+      }
+      return result
+    }
+    const observe = { op: 'observe', app: 'demo', includeMenus: true, query: 'Page' }
+    const observed = await call(observe)
+    assert.equal(observed.includeMenus, true)
+    assert.match(observed.tree, /Next Page/)
+    const act = { op: 'act', app: 'demo', windowId: 'main', mode: 'background',
+      includeMenus: true, frame: observed.frame, plan: 'invoke 40' }
+    for (const extra of [{ frame: undefined }, { plan: 'invoke 40\ninvoke 40' }, { plan: 'click 40' },
+      { plan: 'invoke 1' }, { plan: 'invoke 41' }, { reuseMs: 5 }, { includeMenus: 'yes' }]) {
+      await assert.rejects(call({ ...act, ...extra }))
+    }
+    assert.equal(d.calls.some(c => c.method === 'invoke'), false)
+    assert.equal((await call(act)).status, 'dispatched')
+    assert.equal(d.calls.find(c => c.method === 'invoke').params.elementId, '40')
+    assert.ok(d.calls.filter(c => c.method === 'getState').every(c => c.params.includeMenus))
+    d.tree += '\n- AXStaticText "Selection changed"'
+    assert.equal((await call(act)).status, 'stale')
+    assert.equal(d.calls.filter(c => c.method === 'invoke').length, 1)
+    assert.doesNotMatch((await call({ op: 'observe', app: 'demo' })).tree, /Next Page/)
+  })
+}

@@ -224,7 +224,7 @@ export class Surface {
     const { mode, screenOnly, vision } = this.args
     let state = { appHandle, windowId, tree: '' }
     if (!screenOnly) {
-      const details = mode === 'guide' ? { details: true } : {}
+      const details = { ...(mode === 'guide' && { details: true }), ...(this.args.includeMenus && { includeMenus: true }) }
       if (this.target.first) {
         state = this.target.first
         delete this.target.first

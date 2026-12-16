@@ -7,7 +7,7 @@ import { indexRows, summarize } from './surface.js'
 
 export function eligible(args, retained) {
   if (!retained || args.op !== 'act' || args.mode !== 'background' || !args.windowId ||
-      args.vision || args.screenOnly || args.query) return
+      args.vision || args.screenOnly || args.query || args.includeMenus) return
   const steps = parsePlan(args.plan)
   if (steps.length === 1 && ['find', 'invoke'].includes(steps[0].op)) return steps
 }

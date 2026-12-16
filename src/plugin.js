@@ -19,6 +19,7 @@ const parameters = {
     app: string('有进程号时将该数字原样作为字符串传入。Use the exact PID string when supplied. Otherwise use the application selector. DSH may launch after approval.'),
     windowId: string('首次 observe 只传 app，省略 windowId。Only use a windowId returned for this app, never a process ID.'),
     query: string('Filter AX lines by literal terms separated by |, or search installed apps.'),
+    includeMenus: { type: 'boolean', description: 'Expand native menu bar commands. Use observe with query to find AXMenuItem labels, then act with includeMenus=true, the same frame and one invoke ID.' },
     frame: string('Prior frame for change detection or stale input rejection.'),
     mode: { type: 'string', enum: ['preview', 'guide', 'background', 'drive'],
       description: '后台操作必须显式传 background。Omission only previews. Use drive only for explicitly authorized system input.' },
@@ -57,6 +58,12 @@ function repeatedTabTitle(tree) {
 }
 
 function feedback(result) {
+  if (result.includeMenus && result.status === 'observed') {
+    return '只使用当前可用的 AXMenuItem。核对命令和选区后，传 op="act", includeMenus=true, frame=本次帧, plan="invoke 编号" 和已授权的 mode。不要点击菜单坐标。每条命令后核对选区和结果。'
+  }
+  if (['observed', 'dispatched'].includes(result.status) && !result.includeMenus && /LibreOffice Presentation|help="Slide"/.test(result.tree)) {
+    return '演示文稿可用 observe 加 includeMenus=true 和 query="Slide|幻灯片" 查询原生菜单。按 selected 和页码逐次核对当前页，移动或删除前先确认目标。'
+  }
   if (result.gridFocused === false && ['observed', 'dispatched', 'selection-mismatch', 'expectation-failed'].includes(result.status)) {
     return '名称框仍显示地址，但未确认表格和目标单元格同时获得焦点。暂停输入，请用户聚焦工作表后再读取选区。不要重复按键、切换应用或启用系统输入。'
   }

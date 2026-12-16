@@ -144,7 +144,7 @@ export function createDriver(ctx, exec, route, retained = new Map()) {
     },
     approve: (detail, signal) => ask(ctx, agent, detail, signal),
     plan: planner(ctx, agent, route),
-    async connect({ op, app, windowId, query, reuseMs, mode, screenOnly }, signal, stats) {
+    async connect({ op, app, windowId, query, reuseMs, mode, screenOnly, includeMenus }, signal, stats) {
       const request = { op, app, windowId, query, retained: retained.get(app) }
       let target
       if (raw) {
@@ -156,6 +156,7 @@ export function createDriver(ctx, exec, route, retained = new Map()) {
         // Keep capability, selection and the first read in one PTC evaluation.
         if (!screenOnly && (op === 'observe' || op === 'watch' || (op === 'act' && !reuseMs))) {
           request.read = mode === 'guide' ? { ...treeLimits, details: true } : treeLimits
+          if (includeMenus) request.read = { ...request.read, includeMenus: true }
         }
         const code = 'inspect(JSON.stringify(await (' + connect.toString() + ')(' + literal(request) +
           ',(method,params)=>tools.cua({method,params}))))'

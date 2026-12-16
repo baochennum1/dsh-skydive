@@ -12,7 +12,7 @@ import { contains, grid, publicFrame, resolve, satisfies, Surface } from './surf
 const now = () => performance.now()
 const modes = ['preview', 'guide', 'background', 'drive']
 const operations = ['status', 'apps', 'windows', 'observe', 'watch', 'act', 'task', 'stop', 'history']
-const options = ['op', 'app', 'windowId', 'mode', 'plan', 'goal', 'until', 'frame', 'query', 'vision', 'screenOnly', 'rounds', 'timeoutMs', 'reuseMs', 'table']
+const options = ['op', 'app', 'windowId', 'mode', 'plan', 'goal', 'until', 'frame', 'query', 'vision', 'screenOnly', 'rounds', 'timeoutMs', 'reuseMs', 'table', 'includeMenus']
 const triggers = new Set(['find', 'invoke', 'click', 'menu', 'save'])
 const passive = new Set(['done', 'refresh', 'wait', 'expect', 'show'])
 
@@ -45,6 +45,18 @@ export function validate(args) {
   if (!['status', 'stop', 'history', 'apps'].includes(args.op) && !args.app) throw new Error('An app is required')
   if (args.mode !== undefined && !modes.includes(args.mode)) throw new Error('Invalid mode')
   if (args.vision !== undefined && typeof args.vision !== 'boolean') throw new Error('Invalid vision flag')
+  if (args.includeMenus !== undefined && typeof args.includeMenus !== 'boolean') throw new Error('Invalid includeMenus flag')
+  if (args.includeMenus) {
+    if (!['observe', 'act'].includes(args.op) || args.screenOnly || args.table || args.reuseMs) {
+      throw new Error('Use includeMenus with a fresh AX observe or act')
+    }
+    if (args.op === 'act') {
+      const steps = parsePlan(args.plan)
+      if (!args.frame || steps.length !== 1 || steps[0].op !== 'invoke') {
+        throw new Error('Observe with includeMenus first. Supply its frame and one invoke ID')
+      }
+    }
+  }
   if (args.screenOnly !== undefined && typeof args.screenOnly !== 'boolean') throw new Error('Invalid screenOnly flag')
   if (args.screenOnly && (args.until || args.query)) throw new Error('Screen-only observations cannot match AX text')
   if (args.table !== undefined) {
@@ -127,6 +139,7 @@ export async function run(args, driver, signal, stats = metrics()) {
       return { frame: view.frame, capturedAt: view.time, table: evaluateTable(parseTable(visibleParagraphs(view)), args.table) }
     }
     const frame = publicFrame(view, args.query, prior)
+    if (args.includeMenus) return { includeMenus: true, ...frame }
     if (args.query || view.secureFocus) return frame
     const paragraphs = visibleParagraphs(frame)
     if (!paragraphs) return frame
@@ -147,7 +160,7 @@ export async function run(args, driver, signal, stats = metrics()) {
         driver.guard.key = saveKey(savedText)
       }
     }
-    if (!surface.dirty && status !== 'stale') driver.snapshot?.put(target, surface.view)
+    if (!surface.dirty && status !== 'stale' && !args.includeMenus) driver.snapshot?.put(target, surface.view)
     return finish({ status, windowId, ...(completed.length && { completed }), ...observed })
   }
   const timeout = args.timeoutMs ?? (args.op === 'watch' ? 3000 : 800)
@@ -299,6 +312,9 @@ export async function run(args, driver, signal, stats = metrics()) {
       if (live && now() - surface.view.at > 2500) await surface.verifyUnchanged()
       let action = resolve(step, surface.view, target, mode)
       const item = describe(surface.view.elements.get(action.op.params.elementId))
+      if (args.includeMenus && !/^\s*-?\s*\[[\w.:-]+\] AXMenuItem\b/.test(surface.view.elements.get(step.id))) {
+        throw new Error('Expected a menu command from the expanded frame')
+      }
       if (step.op === 'set' && item && !named && !args.frame && step.text.startsWith(item.name + ' = ')) {
         throw new Error('Field label repeated in the value. Use fill LABEL = VALUE, or set ID VALUE without the label. For a literal assignment supply a verified frame.')
       }

@@ -48,6 +48,8 @@
 
 源码版在 Calc 提供单个可识别的名称框时，会在未按 `query` 过滤的观察中返回 `activeCell` 和 `gridFocused`。焦点未确认时请先聚焦工作表。用方向键定位后，在键入内容前加一行 `expect activeCell=C4`。这会核对名称框、表格焦点和实际获得焦点的单元格，证据不足时停止。点击带地址的单元格控件也会复核选区。坐标点击和其他表格程序没有这项自动检查。此功能未包含在 npm 0.3.0 中。
 
+源码版还可以按需展开原生菜单栏。当前应用的菜单可能含有最近打开的文档名，建议用 `query` 只返回所需命令。先用 `observe` 加 `includeMenus: true`，确认窗口、选区和可用的 `AXMenuItem`。再用 `act` 传同一窗口、`includeMenus: true`、上次返回的 `frame` 以及单条 `invoke ID`。窗口变化会返回 `stale`。每次操作后重新核对选区。普通观察默认不展开菜单，npm 0.3.0 不支持该参数。
+
 ```json
 {"op":"watch","app":"Projects","windowId":"42","until":"Changes saved","timeoutMs":3000}
 ```
