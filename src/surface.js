@@ -1,3 +1,4 @@
+import { actionRisk } from './review.js'
 import { checkboxMatches, describe } from './controls.js'
 import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -6,7 +7,6 @@ export const treeLimits = Object.freeze({ maxElements: 1200, maxDepth: 32 })
 export const expandedLimits = Object.freeze({ maxElements: 4000, maxDepth: 48 })
 const secure = /AXSecureTextField|AXSecureInput|password(?:field| edit)|密码框/i
 const actionable = /^\s*-?\s*\[([\w.:-]+)\]\s+/
-const costly = /\b(send|submit|purchase|pay|buy|checkout|delete|remove|trash|erase|confirm|post|publish|transfer|allow|grant|install|subscribe|share|discard|sign in|password|token|secret)\b|发送|提交|支付|购买|删除|移除|确认|转账|授权|发布|分享|密码|密钥|安装|允许/iu
 const transientRead = /NATIVE_ERROR|AXError|Accessibility read .*failed|AXFocusedWindow|error -2520\d/i
 
 // Reads are idempotent, so a transient accessibility failure can be retried.
@@ -210,11 +210,8 @@ export function resolve(step, view, target, mode) {
   const system = drive && ['pressKey', 'click', 'mouseMove', 'drag'].includes(method)
   if (system && !caps.systemInput) throw new Error('System input is disabled in DSH')
   const op = { method, params: { ...scope, ...params, ...(system && { useSystemInput: true }) } }
-  const keyRisk = step.op === 'key' && (['return', 'enter', 'delete', 'forwarddelete', 'backspace', 'space'].includes(step.key) ||
-    step.mods.some(m => ['control', 'command', 'win'].includes(m)) && !['a', 'c', 'f', 'l', 't', 'tab'].includes(step.key))
-  const approval = system || (step.op === 'paste' && /[\n\t]/.test(step.text)) || step.op === 'activate' || keyRisk || costly.test(row?.split(' actions=')[0] ?? '') || costly.test(step.text ?? '') ||
-    (!row && ['click', 'hold', 'drag'].includes(step.op))
-  return { op, approval, label: row?.slice(0, 240) ?? '', marker: mode === 'guide' ? marker(step, row, view.bounds) : null }
+  const risk = actionRisk(step, row, system, view.tree)
+  return { op, approval: !!risk, risk, label: row?.slice(0, 240) ?? '', marker: mode === 'guide' ? marker(step, row, view.bounds) : null }
 }
 
 // Window chrome alone is not evidence that an app exposes its content.

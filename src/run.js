@@ -1,3 +1,4 @@
+import { textRisk } from './review.js'
 import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { isEnd, limits, parsePlan, shortcut } from './commands.js'
@@ -118,7 +119,7 @@ export async function run(args, driver, signal, stats = metrics()) {
     const ok = await driver.approve(detail, signal)
     stats.approvalMs += now() - before
     signal.throwIfAborted()
-    if (!ok) throw new Error('Approval denied or unavailable')
+    if (ok !== true) throw new Error('Approval denied or unavailable')
   }
   const finish = result => {
     stats.totalMs = now() - start
@@ -222,8 +223,13 @@ export async function run(args, driver, signal, stats = metrics()) {
       if (step.receipt && hasListItem(initial, step.receipt)) throw new Error('Dialog receipt already visible. Inspect before retrying.')
     }
     if (!live) {
-      for (const step of steps) trace.push({ op: step.op, preview: step, deferred: step.op !== 'menu',
-        ...(mode === 'guide' && step.op === 'menu' && { marker: resolve(step, initial, target, mode).marker }) })
+      for (const step of steps) {
+        const menu = step.op === 'menu' && resolve(step, initial, target, mode)
+        // A later dialog does not exist yet. Recheck its actual controls at dispatch.
+        const risk = menu ? menu.risk : textRisk(step.name) ?? textRisk(step.text)
+        trace.push({ op: step.op, preview: step, deferred: !menu, ...(risk && { approval: true, risk }),
+          ...(mode === 'guide' && menu && { marker: menu.marker }) })
+      }
       return result(mode)
     }
   }
@@ -297,7 +303,7 @@ export async function run(args, driver, signal, stats = metrics()) {
       let edit
       if (step.changes) {
         if (!live) {
-          trace.push({ op: step.op, preview: step, approval: true })
+          trace.push({ op: step.op, preview: step, approval: true, risk: 'replacement' })
           continue
         }
         edit = replaceLines(surface.view, step.changes, step.op === 'replace-document')
@@ -336,7 +342,7 @@ export async function run(args, driver, signal, stats = metrics()) {
         throw new Error('Field label repeated in the value. Use fill LABEL = VALUE, or set ID VALUE without the label. For a literal assignment supply a verified frame.')
       }
       if (!live) {
-        trace.push({ op: step.op, preview: step, approval: action.approval, label: action.label,
+        trace.push({ op: step.op, preview: step, approval: action.approval, ...(action.risk && { risk: action.risk }), label: action.label,
           ...(mode === 'guide' && { marker: action.marker }) })
         continue
       }
@@ -355,7 +361,7 @@ export async function run(args, driver, signal, stats = metrics()) {
       }
       if (action.approval || edit) {
         if (surface.dirty) return resultAfterRefresh('reobserve')
-        await approve({ app: args.app, windowId, mode, step, label: action.label })
+        await approve({ app: args.app, windowId, mode, step, label: action.label, risk: edit ? 'replacement' : action.risk })
         await surface.verifyUnchanged()
         action = resolve(step, surface.view, target, mode)
       }
