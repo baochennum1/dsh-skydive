@@ -46,7 +46,7 @@ macOS 的独立 headless 配置已加载电脑操作、同时缺少 `ui-cua` 和
 const result = await flow({ op: 'task', app: 'Example', windowId: '42',
   mode: 'preview', vision: false, goal: 'Locate the Search button' })
 inspect({ status: result.status, stopReason: result.stopReason,
-  steps: result.trace?.length, metrics: result.metrics })
+  stepCount: result.stepCount, metrics: result.metrics })
 ```
 
 将示例里的应用和窗口编号替换为已授权的测试目标。宿主使用前文配置的规划模型，未覆盖时沿用当前会话的模型。桥接按行拉取已校验的命令。模型会收到目标和当前窗口的文字观察，工具参数可能写入 DSH 会话记录。请勿上传整份会话。内部的 `ptc_plan` 只供桥接调用。

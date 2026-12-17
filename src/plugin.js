@@ -93,10 +93,7 @@ function feedback(result) {
   if (result.status === 'observed' && result.columns) {
     return 'Delimited table detected. For calculations or filtering call observe again on this source with table. Available operations in order: latest=[key,version], where=[[column,value],...], subtract=[left,right,newName], above=[column,"0"], sort=[column,"desc"]. Use exact headings and only the operations the user needs. Returns count, rows and sums. Do not calculate aggregates mentally.'
   }
-  if ((result.status === 'preview' || result.status === 'guide') && result.stopReason && !result.trace?.length) {
-    return 'No steps planned. No input was sent. Planner stopped at ' + result.stopReason +
-      '. Check the target and visible controls. Keep the preview read-only. Do not claim completion or retry in background.'
-  }
+  if (result.guidance) return result.guidance
   if (result.status === 'preview' || result.status === 'guide') {
     return 'No input was sent. If the user authorized background execution, pass mode="background" explicitly. Keep any requested preview read-only.'
   }
@@ -185,7 +182,8 @@ export function apply(ctx, config = {}) {
       if (exec.parent && ctx.tools.get('run_code', agent)) {
         if (panel) throw new Error('Use the voice panel from the standard preset')
         const url = JSON.stringify(new URL('./ptc.js', import.meta.url).href)
-        return { status: 'ptc', instruction: 'Initialize in run_code, then call await flow(args). Text tasks use the current DSH model. No input was dispatched.',
+        return { status: 'ptc', instruction: 'Initialize in run_code, then call await flow(args). Text tasks use the current DSH model. No input was dispatched. ' +
+          'For preview diagnostics inspect only {status,stopReason,stepCount,metrics} from the result. stepCount is the number of planned steps, including zero. Report directly without further calls or reading source files.',
           code: 'var { connectFlow } = await import(' + url + '); var flow = connectFlow(() => tools)' }
       }
       if (exec.toolStep) checkRename(renames.get(agent), request)

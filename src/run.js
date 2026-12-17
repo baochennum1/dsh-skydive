@@ -121,6 +121,7 @@ export async function run(args, driver, signal, stats = metrics()) {
   }
   const finish = result => {
     stats.totalMs = now() - start
+    if (result.status === 'preview' || result.status === 'guide') result.stepCount = trace.length
     return { ...result, trace, metrics: report(stats) }
   }
   validate(args)
@@ -386,7 +387,14 @@ export async function run(args, driver, signal, stats = metrics()) {
     }
     if (!live) {
       const preview = result(mode)
-      if (planner) preview.stopReason = end ?? 'stream-end'
+      if (planner) {
+        preview.stopReason = end ?? 'stream-end'
+        if (!preview.stepCount) {
+          // Program users receive the raw value without the host output renderer.
+          preview.guidance = 'No steps planned. No input was sent. Planner stopped at ' + preview.stopReason +
+            '. Report zero planned steps. Keep the preview read-only. Do not claim completion, inspect source or retry in background.'
+        }
+      }
       return preview
     }
     if (!steps && end === 'refresh' && round + 1 < maxRounds) {

@@ -37,6 +37,7 @@ test('Deep PTC previews use the selected host stream, including fragmented lines
   const value = await p.flow(task)
   assert.equal(value.status, 'preview')
   assert.equal(value.stopReason, 'done')
+  assert.equal(value.stepCount, 1)
   assert.deepEqual(value.trace.map(step => step.op), ['find'])
   assert.equal(value.metrics.dispatched, 0)
   assert.equal(p.requests.length, 1)
@@ -44,6 +45,16 @@ test('Deep PTC previews use the selected host stream, including fragmented lines
   assert.equal(p.requests[0].sessionId, 'isolated')
   assert.equal(p.requests[0].signal.aborted, true)
   assert.equal((await p.flow({ op: 'history' })).runs.length, 1)
+})
+
+test('empty plans explain zero steps even without the standard DSH output renderer', async () => {
+  const p = program(async function* () { yield output('done\n'); yield finish })
+  const value = await p.flow(task)
+  assert.equal(value.stepCount, 0)
+  assert.equal(value.metrics.dispatched, 0)
+  assert.match(value.guidance, /zero planned steps/)
+  assert.doesNotMatch(value.guidance, /Fixture|Increment/)
+  assert.match((await p.invoke({ op: 'status' })).instruction, /stepCount/)
 })
 
 test('no live planning before approval and no wait for the rest of a verified plan', async () => {
