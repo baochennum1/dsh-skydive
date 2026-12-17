@@ -116,7 +116,7 @@ export async function run(args, driver, signal, stats = metrics()) {
   }
   const approve = async detail => {
     const before = now()
-    const ok = await driver.approve(detail, signal)
+    const ok = await driver.approve?.(detail, signal)
     stats.approvalMs += now() - before
     signal.throwIfAborted()
     if (ok !== true) throw new Error('Approval denied or unavailable')

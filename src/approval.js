@@ -34,13 +34,20 @@ function review({ app, windowId, mode, goal, rounds, step, label, risk }) {
     ...(target && { label: clean(target) }) }
 }
 
+const verbs = {
+  click: '点击', hold: '长按', move: '移动指针', invoke: '操作', find: '操作', menu: '打开菜单',
+  activate: '激活应用', set: '改写', type: '输入文字', paste: '粘贴', select: '选择文字',
+}
+
 function question(detail) {
   const { risk, step, label, app, windowId } = detail
   if (!step) return '允许在此窗口规划并执行任务？风险操作仍需逐步确认。'
-  const action = step.key ? [...step.mods, step.key].join('+') :
+  const verb = step.kind === 'right' ? '右键点击' : step.kind === 'double' ? '双击' : verbs[step.op] ?? step.op
+  const name = /"(?:[^"\\]|\\.)*"/.exec(label)?.[0] ?? label
+  const action = step.key ? '按下 ' + [...step.mods, step.key].join('+') :
     step.from ? '拖动 (' + step.from.x + ', ' + step.from.y + ') → (' + step.to.x + ', ' + step.to.y + ')' :
-    step.x !== undefined ? step.op + ' (' + step.x + ', ' + step.y + ')' :
-      step.op + (label ? ' ' + label : '')
+    step.x !== undefined ? verb + ' (' + step.x + ', ' + step.y + ') · 窗口千分比' :
+      verb + (name ? ' ' + name : '')
   return reasons[risk] + '。仅允许这一次？\n' + app + ' · 窗口 ' + windowId + '\n' + action
 }
 

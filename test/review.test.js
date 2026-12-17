@@ -107,3 +107,10 @@ test('a destructive sheet with an innocuous action label still pauses, Cancel st
   await execute(d, { plan: 'find Cancel' })
   assert.deepEqual(inputs(d).map(c => c.params.elementId), ['2'])
 })
+
+test('an unavailable reviewer stops before input, even for an explicit destructive plan', async () => {
+  const d = fixture()
+  delete d.approve
+  await assert.rejects(execute(d, { plan: 'key cmd+delete' }), /Approval denied or unavailable/)
+  assert.deepEqual(inputs(d), [])
+})
