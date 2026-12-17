@@ -1,3 +1,4 @@
+import { trialApproval } from '../approval.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { realpathSync } from 'node:fs'
@@ -13,7 +14,7 @@ import { dataFor, defaultLongTasks, judge, longTasks, readState, request } from 
 export const name = 'long-bench'
 export const inject = ['agents', 'tools', 'llm', 'agentDefaultModel']
 const inputs = new Set(['invoke', 'click', 'pressKey', 'setValue', 'paste', 'typeText', 'selectText', 'scroll', 'drag', 'mouseMove', 'performAction'])
-const readOnly = new Set(['getCapabilities', 'listApps', 'findApps', 'listWindows', 'getState', 'listActions', 'getActionSchema', 'screenshot'])
+const scopedReads = new Set(['listWindows', 'getState', 'listActions', 'screenshot'])
 
 export function guardExecution(exec, { current, observer, app }) {
   if (exec.agent === observer && observer) return
@@ -21,7 +22,8 @@ export function guardExecution(exec, { current, observer, app }) {
   const args = exec.arguments
   const { row, state } = current
   if (exec.name === 'cua_flow' && row.group === 'flow') {
-    if (['status', 'apps', 'history', 'stop'].includes(args.op)) return
+    if (args.op === 'apps') return 'Assigned window only'
+    if (['status', 'history', 'stop'].includes(args.op)) return
     if (args.app === app.selector && args.mode !== 'drive') return
     return 'Use cua_flow with the assigned app selector and background mode'
   }
@@ -31,12 +33,14 @@ export function guardExecution(exec, { current, observer, app }) {
     return 'Only the assigned computer-use tool is available'
   }
   if (exec.name !== 'cua') return 'Only the assigned computer-use tool is available'
-  const { method, params } = args
+  const { method, params = {} } = args
   if (params.useSystemInput) return 'Background only'
-  if (current.spec?.record && (method === 'listApps' || method === 'findApps')) return 'Assigned window only'
-  if (readOnly.has(method)) return
+  if (method === 'getCapabilities' || method === 'getActionSchema') return
   if (method === 'getApp' && params.selector === app.selector) return
-  if (!state || params.appHandle !== state.appHandle) return 'Read the assigned window before input'
+  if (!params.appHandle || !current.handles.has(params.appHandle)) return 'Read the assigned window first'
+  if (scopedReads.has(method)) return
+  if (!state || params.appHandle !== state.appHandle ||
+      (params.windowId && state.windowId && params.windowId !== state.windowId)) return 'Read the assigned window before input'
   if (params.snapshotId && params.snapshotId !== state.snapshotId) return 'Only approved controls from the current tree'
   if (current.spec?.record && (method !== 'pressKey' || !direction(params))) return 'Unmodified arrow keys only'
   if (inputs.has(method)) return
@@ -62,20 +66,18 @@ export function apply(ctx) {
   ctx.on('user-questions/request', async (req, next) => {
     if (!app || (req.agent !== current?.agent && req.agent !== observer) || req.questions.length !== 1) return next()
     const [q] = req.questions
-    const target = q.intent?.subject?.name
-    if ((q.id === 'cua-app-access' && target === app.name) ||
-        (q.id.startsWith('cua-flow-') && target === app.selector && JSON.parse(q.detail).mode !== 'drive')) {
-      return { answers: [{ id: q.id, selected: [q.intent.approve] }] }
-    }
-    throw new Error('Unexpected authorization request')
+    return trialApproval(q, new Map([[app.selector, app.name]]), next)
   }, { global: true })
   ctx.on('tools/result', (exec, result) => {
     if (current?.recording && exec.agent === current.agent && exec.name === 'cua' &&
         exec.arguments.method === 'pressKey' && !result.isError && result.value?.dispatched === true) {
       current.recording.press(exec.arguments.params)
     }
-    if (current && exec.agent === current.agent && exec.name === 'cua' &&
-        exec.arguments.method === 'getState' && !result.isError) current.state = result.value
+    if (!current || exec.agent !== current.agent || exec.name !== 'cua' || result.isError) return
+    const { method, params } = exec.arguments
+    if (method === 'getApp' && params.selector === app.selector) current.handles.add(result.value.appHandle)
+    if (method === 'getState' && current.handles.has(params.appHandle) &&
+        result.value.appHandle === params.appHandle) current.state = result.value
   })
   ctx.tools.guard(exec => guardExecution(exec, { current, observer, app }))
 
@@ -151,7 +153,7 @@ export function apply(ctx) {
         content: [{ type: 'text', text: request(spec, app, group) }] }
       if (directory) recording = await prepareRecording(app.cdp, join(directory, group + '-' + pair))
       timer = setTimeout(() => agent.cancel({ kind: 'hook', reason: 'trial timeout' }), timeout)
-      current = { agent, row, task: spec.task, receipt: '__long_receipt_absent__', spec, recording, start: performance.now() }
+      current = { agent, row, handles: new Set(), task: spec.task, receipt: '__long_receipt_absent__', spec, recording, start: performance.now() }
       recording?.begin(current.start)
       progress = setInterval(async () => {
         if (!current || current.agent !== agent || !app) return

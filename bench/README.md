@@ -18,6 +18,10 @@
 | `npm run bench:macos` | 本地单步与流式回放 | 无 | [调度开销](combined-result.json) |
 | `npm run bench:voice` | 本地语音转写 | 无 | [语音](voice/README.md) |
 
+## 测试范围与审批
+
+测试脚本只自动答复临时应用的访问请求和限定在该应用的后台任务确认。单步风险审批交给 DSH，不能确认时停止。请勿把测试脚本挂载到日常配置中。复测时记录审批等待和中断。历史记录中的审批策略按当时的版本解释。
+
 ## 跨应用对照
 
 [20 次对照](office/fresh.md)使用同一开发版和第 3、4 套测试数据。对 `bench:office` 和 `bench:extended` 指定 `FLOW_VARIANT_OFFSET=2 FLOW_TRIALS=2` 即可使用这两套数据。偏移量默认为 0，偏移量与轮数之和最多为 4。

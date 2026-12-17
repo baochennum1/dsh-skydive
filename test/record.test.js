@@ -32,7 +32,7 @@ test('the recorded score cannot come from a previous game', () => {
 })
 
 test('a recorded trial permits only background arrow keys on the assigned application', () => {
-  const agent = {}, current = { agent, row: { group: 'builtin' }, state: { appHandle: 'x' }, spec: { record: true } }
+  const agent = {}, current = { agent, handles: new Set(['x']), row: { group: 'builtin' }, state: { appHandle: 'x' }, spec: { record: true } }
   const guard = (method, params) => guardExecution({ agent, name: 'cua', arguments: { method, params } },
     { current, app: { selector: 'fixture' } })
   for (const key of ['left', 'ArrowUp', 'DOWN', 'right']) {

@@ -1,3 +1,4 @@
+import { trialApproval } from '../approval.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
@@ -34,11 +35,7 @@ export function apply(ctx) {
   ctx.on('user-questions/request', async (req, next) => {
     if (!current || current.agent !== req.agent || req.questions.length !== 1) return next()
     const [q] = req.questions
-    if ((q.id === 'cua-app-access' && q.intent?.subject?.name === 'FlowDesk') ||
-        (q.id.startsWith('cua-flow-') && q.intent?.subject?.name === app && JSON.parse(q.detail).mode === 'background')) {
-      return { answers: [{ id: q.id, selected: [q.intent.approve] }] }
-    }
-    throw new Error('Outside the test window')
+    return trialApproval(q, new Map([[app, 'FlowDesk']]), next)
   }, { global: true })
 
   ctx.tools.guard(exec => {
