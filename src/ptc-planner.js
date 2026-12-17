@@ -10,20 +10,34 @@ function parse(args) {
       Object.keys(args).some(key => !['op', 'plan'].includes(key))) throw Error('Invalid planner request')
   let data
   try { data = JSON.parse(args.plan) } catch { throw Error('Invalid planner request') }
-  const { goal, until, observation, previous } = data ?? {}
+  const { goal, until, observation, previous, screenshotId } = data ?? {}
   if (typeof goal !== 'string' || !goal.trim() || goal.length > 2048 ||
       (until !== undefined && (typeof until !== 'string' || until.length > 2048)) ||
       typeof observation?.tree !== 'string' || observation.tree.length > 12000 ||
       typeof observation.frame !== 'string' || !/^[0-9a-f]{24}$/.test(observation.frame) ||
+      (screenshotId !== undefined && (typeof screenshotId !== 'string' || !screenshotId || screenshotId.length > 512)) ||
       'image' in observation || !Array.isArray(previous) || previous.length > limits.lines ||
       !previous.every(op => typeof op === 'string' && /^[a-z-]{1,32}$/.test(op))) {
     throw Error('Expected a bounded accessibility observation')
   }
-  return { goal, until, observation, previous }
+  return { goal, until, observation, previous, screenshotId }
 }
 
 export function programPlanner(ctx, route) {
   const streams = new Map()
+  // Never accept file paths, arbitrary attachment IDs or unfiltered tool output.
+  // A program may consume its own latest, policy-approved screenshot once.
+  const screenshots = new WeakMap()
+  ctx.on('tools/result', (exec, result) => {
+    if (exec.name !== 'cua' || exec.arguments?.method !== 'screenshot' ||
+        !exec.parent?.token || !exec.agent || exec.host) return
+    screenshots.delete(exec.agent)
+    if (result.isError || exec.signal.aborted) return
+    const images = result.content.filter(block => block.type === 'image')
+    if (images.length === 1 && images[0].attachment?.attachmentId) {
+      screenshots.set(exec.agent, { parent: exec.parent.token, block: images[0] })
+    }
+  })
   function close(state) {
     if (streams.get(state.agent) !== state) return
     streams.delete(state.agent)
@@ -36,6 +50,7 @@ export function programPlanner(ctx, route) {
   ctx.on('tools/execute', async (exec, next) => {
     if (exec.name !== 'run_code') return next()
     try { return await next() } finally {
+      if (screenshots.get(exec.agent)?.parent === exec.token) screenshots.delete(exec.agent)
       const state = streams.get(exec.agent)
       if (state && state.parent === exec.token) close(state)
     }
@@ -56,7 +71,15 @@ export function programPlanner(ctx, route) {
       if (args.plan !== undefined || state.reading) throw Error('Invalid planner pull')
     } else {
       if (state) throw Error('Another planner stream is running')
-      const request = parse(args)
+      const { screenshotId, ...request } = parse(args)
+      if (screenshotId !== undefined) {
+        const shot = screenshots.get(agent)
+        if (!shot || shot.parent !== parent.token || shot.block.attachment.attachmentId !== screenshotId) {
+          throw Error('No matching DSH screenshot in this program')
+        }
+        screenshots.delete(agent)
+        request.observation.image = shot.block
+      }
       const controller = new AbortController()
       const chunks = planner(ctx, agent, route)(request, controller.signal)
       state = { agent, parent: parent.token, id: randomUUID(), controller,

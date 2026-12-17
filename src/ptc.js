@@ -7,14 +7,18 @@ import { Snapshot } from './snapshot.js'
 // Pull only as fast as the normal engine validates and executes each command.
 // The program retains all desktop reads, approval checks and cancellation.
 async function* hostStream(tools, request, signal) {
-  if (request.observation.image) throw Error('For image planning use the standard preset or a custom chunk source')
+  // PTC Image objects carry a local path. Only pass the reference of the
+  // current screenshot. The host resolves the finalized DSH content block.
+  const { image, ...observation } = request.observation
+  const screenshotId = image?.attachmentId ?? image?.attachment?.attachmentId
+  if (image && !screenshotId) throw Error('Missing DSH screenshot reference')
   if (typeof tools.cua_flow !== 'function') throw Error('Enable SkyDive in this program or supply a chunk source')
   let cursor
   try {
     do {
       signal.throwIfAborted()
       const result = await tools.cua_flow({ op: 'ptc_plan', ...(cursor
-        ? { frame: cursor } : { plan: JSON.stringify(request) }) })
+        ? { frame: cursor } : { plan: JSON.stringify({ ...request, observation, screenshotId }) }) })
       if (result?.status !== 'ptc-plan') throw Error('Update the SkyDive host to enable program planning')
       cursor = result.cursor
       signal.throwIfAborted()

@@ -106,3 +106,47 @@ test('program continuations are bound to their parent and cannot outlive run_cod
   })
   assert.ok(p.requests[0].signal.aborted)
 })
+
+function capture(p, content, extra = {}) {
+  p.events['tools/result']({ ...p.exec, name: 'cua', arguments: { method: 'screenshot' } }, { content, ...extra })
+}
+
+test('PTC delivers only the finalized screenshot to the current model and never serializes paths', async () => {
+  const p = program(async function* () { yield output('done\n'); yield finish })
+  const original = p.tools.cua
+  const image = { type: 'image', attachment: { attachmentId: 'approved' } }
+  p.tools.cua = args => {
+    if (args.method !== 'screenshot') return original(args)
+    capture(p, [image])
+    return { attachmentId: 'approved', path: '/private/file', toJSON() { throw Error('path exposed') } }
+  }
+  let payload
+  p.tools.cua_flow = args => { payload = args; return p.invoke(args) }
+  const value = await p.flow({ ...task, vision: true })
+  assert.equal(value.metrics.dispatched, 0)
+  assert.deepEqual(p.requests[0].messages[0].content.map(b => b.type), ['text', 'image'])
+  assert.equal(p.requests[0].messages[0].content[1], image)
+  assert.doesNotMatch(payload.plan, /private/)
+  await assert.rejects(p.invoke(payload), /matching DSH screenshot/)
+})
+
+test('a planner cannot attach a forged, removed, stale or other program screenshot', async () => {
+  const p = program(async function* () { throw Error('unexpected model request') })
+  const image = { type: 'image', attachment: { attachmentId: 'approved' } }
+  const req = { goal: task.goal, previous: [], screenshotId: 'approved',
+    observation: { frame: 'a'.repeat(24), tree: '' } }
+  const call = (args = req, exec) => p.invoke({ op: 'ptc_plan', plan: JSON.stringify(args) }, exec)
+  await assert.rejects(call({ ...req, observation: { ...req.observation, image } }), /bounded/)
+  capture(p, [image])
+  await assert.rejects(call({ ...req, screenshotId: 'other' }), /matching/)
+  await assert.rejects(call(req, { ...p.exec, parent: { token: {} } }), /matching/)
+  await assert.rejects(call(req, { ...p.exec, agent: {} }), /matching/)
+  capture(p, [])
+  await assert.rejects(call(), /matching/)
+  capture(p, [image], { isError: true })
+  await assert.rejects(call(), /matching/)
+  await p.events['tools/execute']({ agent: p.exec.agent, name: 'run_code', token: p.exec.parent.token },
+    async () => capture(p, [image]))
+  await assert.rejects(call(), /matching/)
+  assert.equal(p.requests.length, 0)
+})
