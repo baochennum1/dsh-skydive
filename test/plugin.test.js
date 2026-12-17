@@ -593,7 +593,10 @@ test('one program round trip for a preview, but a live task reads only after app
 })
 
 for (const raw of [false, true]) {
-  test('large preview hints save a traversal without retaining the old tree, raw=' + raw, async () => {
+  test('large preview hints save a traversal without retaining the old tree, raw=' + raw, async t => {
+    let offset = 0
+    const now = performance.now.bind(performance)
+    t.mock.method(performance, 'now', () => now() + offset)
     const sizes = []
     const h = harness({ raw, planner: async function* () { yield output('done'); yield finish } })
     const forward = h.d.call
@@ -607,13 +610,16 @@ for (const raw of [false, true]) {
     const one = await h.call(args)
     assert.equal(one.metrics.axCalls, 2)
     assert.equal(one.metrics.expandedCalls, 1)
+    offset += 20000
     h.d.tree += '\nUpdated label'
     const two = await h.call(args)
     assert.equal(two.metrics.axCalls, 1)
     assert.equal(two.metrics.expandedCalls, 1)
     assert.match(two.tree, /Updated label/)
     assert.notEqual(one.frame, two.frame)
+    offset += 15000
+    assert.equal((await h.call(args)).metrics.axCalls, 2)
     await h.call({ ...args, windowId: 'other' })
-    assert.deepEqual(sizes, [1200, 4000, 4000, 1200, 4000])
+    assert.deepEqual(sizes, [1200, 4000, 4000, 1200, 4000, 1200, 4000])
   })
 }
