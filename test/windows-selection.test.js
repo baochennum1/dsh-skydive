@@ -182,15 +182,29 @@ test('select reads UTF-16 start and length plus exact quoted text from the origi
   ]) assert.equal(check(view(invalid)), false)
 })
 
-test('Ctrl+A verifies the complete Windows document, without treating a focused search field as the document', () => {
+test('Ctrl+A verifies a sole background document when Windows reports no focus', () => {
   const tree = editor('文档')
   const check = action(tree, 'key ctrl+a').verifySelection
   assert.equal(check(view(editor('文档', 'selection=[0,2] selectedText="文档"'))), true)
   assert.equal(check(view(editor('文档', 'selection=[0,1] selectedText="文"'))), false)
   assert.equal(action(editor(''), 'key ctrl+a').verifySelection(view(editor(''))), true)
   assert.throws(() => action(tree + '\n' + tree.replace('42/-7', '42/9'), 'key ctrl+a'), /Ambiguous/)
-  assert.equal(action(tree + '\n- [1/2] Edit focused valueWritable=true "查找" = ""', 'key ctrl+a').verifySelection, undefined)
   assert.equal(action(tree, 'key ctrl+c').verifySelection, undefined)
+})
+
+test('Ctrl+A verifies the focused Edit even when a Document is present', () => {
+  const field = '- [1/2] Edit focused valueWritable=true selectionWritable=true "查找" = "前📝"'
+  const tree = editor('文档') + '\n' + field
+  const check = action(tree + ' selection=[0,0]', 'key ctrl+a').verifySelection
+  const selected = tree + ' selection=[0,3] selectedText="前📝"'
+  assert.equal(check(view(selected)), true)
+  for (const invalid of [
+    selected.replace('1/2', '1/3'), selected.replace(' focused', ''),
+    selected.replace('[0,3]', '[0,1]'), selected.replace('selectedText="前📝"', 'selectedText="前"'),
+    selected.replace('Document ', 'Document focused '), tree + ' selection=[0,0]',
+  ]) assert.equal(check(view(invalid)), false)
+  assert.throws(() => action(tree.replace('Edit focused', 'Edit focused disabled'), 'key ctrl+a'), /writable selection/)
+  assert.throws(() => action(tree.replace('Document ', 'Document focused '), 'key ctrl+a'), /Ambiguous/)
 })
 
 test('a verified selection permits the next command without repeating the selection', async () => {

@@ -88,18 +88,19 @@ export function windowsValueCheck(view, id, expected) {
 // after optional quoted metadata. Do not match a fake range in that metadata.
 const selectedRange = /^(?: (?:placeholder|helpText|automationId)="(?:[^"\\]|\\.)*")* selection=\[(\d+),(\d+)\](?: selectedText=("(?:[^"\\]|\\.)*"))?(?= |$)/u
 
-function documentForSelectAll(view) {
+const hasFocus = row => /\bfocused\b/.test(row.split('"', 1)[0])
+
+function selectAllTarget(view) {
   const documents = [], focused = []
   for (const row of view.tree.split('\n')) {
-    const id = /^\s*- \[([\d/-]+)\] AXTextArea\b/.exec(row)?.[1]
-    if (id) documents.push(id)
-    if (/\bfocused\b/.test(row.split('"', 1)[0])) focused.push(id)
+    const match = /^\s*- \[([\d/-]+)\] AX(TextArea|TextField)\b/.exec(row)
+    if (match?.[2] === 'TextArea') documents.push(match[1])
+    if (hasFocus(row)) focused.push(match?.[1])
   }
-  // Background windows may not report focus. A focused search box, for
-  // example, has its own Ctrl+A semantics and must not select the document.
-  if (!documents.length) return
+  // A focused Edit (e.g. a search box) takes precedence over the document.
+  // Only a sole document can be inferred when a background window omits focus.
   if (focused.length === 1) return focused[0]
-  if (focused.length || documents.length !== 1) throw new Error('Ambiguous Windows document for Ctrl+A')
+  if (focused.length || documents.length > 1) throw new Error('Ambiguous Windows target for Ctrl+A')
   return documents[0]
 }
 
@@ -116,10 +117,11 @@ function selectable(view, id) {
 export function windowsSelectionCheck(view, step) {
   const all = step.op === 'key' && step.key === 'a' && step.mods.length === 1 && step.mods[0] === 'control'
   if (!all && step.op !== 'select') return
-  const id = all ? documentForSelectAll(view) : step.id
+  const id = all ? selectAllTarget(view) : step.id
   if (!id) return
   const before = selectable(view, id)
   if (!before) throw new Error('Windows selection needs one readable control with a writable selection')
+  const requireFocus = all && hasFocus(before.input)
   const value = JSON.parse(before[3])
   const text = all ? value : step.text
   const start = value.indexOf(text)
@@ -129,9 +131,10 @@ export function windowsSelectionCheck(view, step) {
   return next => {
     const after = selectable(next, id)
     if (!after || after[1] !== before[1] || after[2] !== before[2] || after[3] !== before[3]) return false
+    if (requireFocus && !hasFocus(after.input)) return false
     // An editor may retain a selection while a different input gains focus.
     for (const [other, row] of next.elements) {
-      if (!row || (other !== id && /\bfocused\b/.test(row.split('"', 1)[0]))) return false
+      if (!row || (other !== id && hasFocus(row))) return false
     }
     const range = selectedRange.exec(after.input.slice(after[0].length))
     return !!range && Number(range[1]) === start && Number(range[2]) === text.length &&

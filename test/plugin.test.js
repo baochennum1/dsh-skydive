@@ -133,6 +133,26 @@ for (const raw of [true, false]) {
     assert.equal(one.status, 'dispatched')
     if (!raw) assert.equal(one.metrics.combined, 1)
   })
+
+  test('Windows Ctrl+A stops before typing into a different Edit via ' + (raw ? 'cua' : 'cua_run_code'), async () => {
+    const { d, call } = harness({ raw })
+    Object.assign(d.caps, { platform: 'windows', keyboard: ['window'] })
+    const fields = focused => [1, 2].map(n =>
+      '- [42/' + n + '] Edit' + (focused === n ? ' focused' : '') +
+      ' valueWritable=true selectionWritable=true "Field" = "old" selection=[0,0]').join('\n')
+    d.tree = fields(1)
+    const forward = d.call
+    d.call = async (method, params, signal) => {
+      const result = await forward(method, params, signal)
+      if (method === 'pressKey') d.tree = fields(2)
+      return result
+    }
+    const result = await call({ op: 'act', app: 'Editor', mode: 'background', plan: 'key ctrl+a\ntype new' })
+    assert.equal(result.status, 'selection-mismatch')
+    assert.equal(result.metrics.dispatched, 1)
+    assert.deepEqual(d.calls.filter(c => ['getState', 'pressKey', 'typeText'].includes(c.method)).map(c => c.method),
+      ['getState', 'pressKey', 'getState'])
+  })
 }
 
 const edit = { app: 'Editor', op: 'act', mode: 'background', windowId: 'main', plan: 'fill Body = new' }
