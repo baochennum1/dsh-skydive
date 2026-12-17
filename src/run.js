@@ -136,7 +136,8 @@ export async function run(args, driver, signal, stats = metrics()) {
   if (target.windows) return finish({ windows: target.windows, status: args.op === 'windows' ? 'listed' : 'select-window' })
   const { windowId } = target
   const surface = new Surface(call, target, signal, stats, args)
-  const hinted = target.first ? target.expanded : !args.includeMenus && driver.snapshot?.needsLargeRead?.(target)
+  const hinted = target.first ? target.expanded : !args.includeMenus &&
+    driver.snapshot?.largeWindow?.(target.appHandle) === windowId
   surface.expanded = hinted
   let lastButton, savedText, dialog, edits
   const completed = []

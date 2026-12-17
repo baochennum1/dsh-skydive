@@ -167,16 +167,15 @@ export function createDriver(ctx, exec, route, retained = new Map()) {
         // after the prompt. A read-only task can share the selection round trip.
         const preview = op === 'task' && (mode == null || mode === 'preview' || mode === 'guide')
         if (!screenOnly && (preview || op === 'observe' || op === 'watch' || (op === 'act' && !reuseMs))) {
-          const large = !includeMenus && this.snapshot?.needsLargeRead?.({ appHandle: request.retained, windowId })
-          const limits = large ? expandedLimits : treeLimits
-          request.read = mode === 'guide' ? { ...limits, details: true } : limits
+          const large = !includeMenus && this.snapshot?.largeWindow?.(request.retained)
+          if (large) request.expand = { windowId: large, limits: expandedLimits }
+          request.read = mode === 'guide' ? { ...treeLimits, details: true } : treeLimits
           if (includeMenus) request.read = { ...request.read, includeMenus: true }
         }
         const code = 'inspect(JSON.stringify(await (' + connect.toString() + ')(' + literal(request) +
           ',(method,params)=>tools.cua({method,params}))))'
         target = await program(code, 'Check desktop and select target', signal)
         if (target.first) {
-          target.expanded = request.read.maxElements === expandedLimits.maxElements
           if (target.expanded) {
             stats.expandedCalls += 1 + target.retries
             stats.expandedMs += target.readMs - target.retryMs

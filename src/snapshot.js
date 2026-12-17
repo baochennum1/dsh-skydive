@@ -6,9 +6,10 @@ export class Snapshot {
     this.large = { appHandle, windowId, expires: performance.now() + 30000 }
   }
 
-  needsLargeRead({ appHandle, windowId }) {
-    return !!this.large && this.large.appHandle === appHandle && this.large.windowId === windowId &&
-      performance.now() < this.large.expires
+  largeWindow(appHandle) {
+    if (this.large && this.large.appHandle === appHandle && performance.now() < this.large.expires) {
+      return this.large.windowId
+    }
   }
 
   clear() {

@@ -37,10 +37,13 @@ export async function connect(request, call) {
   const target = { appHandle, windowId: selected, caps }
   if (request.read) {
     const start = performance.now()
+    // Match after selection. A hint must never choose a window or skip listing.
+    target.expanded = !!request.expand && request.expand.windowId === selected
+    const read = target.expanded ? { ...request.read, ...request.expand.limits } : request.read
     target.retries = target.retryMs = 0
     for (let attempt = 0; ; attempt++) {
       try {
-        target.first = await call('getState', { appHandle, windowId: selected, ...request.read })
+        target.first = await call('getState', { appHandle, windowId: selected, ...read })
         break
       } catch (error) {
         if (attempt >= 2 || !/NATIVE_ERROR|AXError|Accessibility read .*failed|AXFocusedWindow|error -2520\d/i.test(error?.message ?? '')) throw error

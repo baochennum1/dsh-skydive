@@ -606,7 +606,7 @@ for (const raw of [false, true]) {
       sizes.push(params.maxElements)
       return { ...state, windowId: params.windowId, truncated: params.maxElements < 4000 }
     }
-    const args = { op: 'task', app: 'Fixture', windowId: 'main', goal: 'Review the visible fields' }
+    const args = { op: 'task', app: 'Fixture', goal: 'Review the visible fields' }
     const one = await h.call(args)
     assert.equal(one.metrics.axCalls, 2)
     assert.equal(one.metrics.expandedCalls, 1)
@@ -619,7 +619,10 @@ for (const raw of [false, true]) {
     assert.notEqual(one.frame, two.frame)
     offset += 15000
     assert.equal((await h.call(args)).metrics.axCalls, 2)
-    await h.call({ ...args, windowId: 'other' })
+    h.d.windows.push({ windowId: 'other', isOnScreen: true })
+    assert.equal((await h.call(args)).status, 'select-window')
+    const other = await h.call({ ...args, windowId: 'other' })
+    assert.equal(other.metrics.axCalls, 2)
     assert.deepEqual(sizes, [1200, 4000, 4000, 1200, 4000, 1200, 4000])
   })
 }
