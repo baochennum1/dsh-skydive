@@ -7,8 +7,8 @@
 使用 Node.js 22 或更高版本。项目不依赖第三方 npm 包，检出源码后可以直接运行测试。
 
 ```sh
-git clone https://github.com/howtomakeaname/dsh-skydive.git
-cd dsh-skydive
+git clone https://github.com/howtomakeaname/dsh-cua-turbo.git
+cd dsh-cua-turbo
 npm test
 npm pack --dry-run
 ```
@@ -36,4 +36,4 @@ npm pack --dry-run
 
 ## 报告问题
 
-在 [Issues](https://github.com/howtomakeaname/dsh-skydive/issues) 附上插件版本或提交、DSH 版本、操作系统、使用的预设、最小复现步骤及预期结果。可以附上脱敏后的 `status` 和 `history` 指标。请先移除窗口正文、文件名、个人信息和认证内容。
+在 [Issues](https://github.com/howtomakeaname/dsh-cua-turbo/issues) 附上插件版本或提交、DSH 版本、操作系统、使用的预设、最小复现步骤及预期结果。可以附上脱敏后的 `status` 和 `history` 指标。请先移除窗口正文、文件名、个人信息和认证内容。

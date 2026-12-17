@@ -14,6 +14,10 @@ test('package identity, DSH patch and install instructions agree', () => {
   const manifest = JSON.parse(read('package.json'))
   assert.equal(name, 'dsh-cua-turbo')
   assert.equal(manifest.name, name)
+  const repo = 'https://github.com/howtomakeaname/' + name
+  assert.equal(manifest.repository.url, 'git+' + repo + '.git')
+  assert.equal(manifest.homepage, repo + '#readme')
+  assert.equal(manifest.bugs.url, repo + '/issues')
   assert.match(read(manifest.dsh.bundle.patch), /id: cua-flow\b/)
   for (const locale of ['zh', 'en']) {
     assert.equal(JSON.parse(read('locale/' + locale + '.json')).meta.title, 'DSH CUA Turbo')

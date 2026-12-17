@@ -36,9 +36,9 @@
 
 ## 本地候选版复测
 
-为了定位失败，先在 [8ae7406](https://github.com/howtomakeaname/dsh-skydive/commit/8ae7406) 加入名称框地址核对。在没有预先激活的条件下，[两次订单复测](calc-selection-result.json)都未通过。回放时即使选区没有移动，名称框仍显示 A1。随后加入表格和目标单元格的焦点检查。插件不会自动切换应用。
+为了定位失败，先在 [8ae7406](https://github.com/howtomakeaname/dsh-cua-turbo/commit/8ae7406) 加入名称框地址核对。在没有预先激活的条件下，[两次订单复测](calc-selection-result.json)都未通过。回放时即使选区没有移动，名称框仍显示 A1。随后加入表格和目标单元格的焦点检查。插件不会自动切换应用。
 
-[c1ac3d1](https://github.com/howtomakeaname/dsh-skydive/commit/c1ac3d1) 另加了同名标签提示和原生菜单展开。候选包 SHA-256 为 `bafdd79baf4b2e83da876c03db70a4659d4d5aca0e25ebfb33ebffc62da2d78f`。这是本地构建，未发布。复用已看过的两份数据，只跑插件，不能视为新一轮随机对照。下表列出两次运行的完整耗时，包含失败。
+[c1ac3d1](https://github.com/howtomakeaname/dsh-cua-turbo/commit/c1ac3d1) 另加了同名标签提示和原生菜单展开。候选包 SHA-256 为 `bafdd79baf4b2e83da876c03db70a4659d4d5aca0e25ebfb33ebffc62da2d78f`。这是本地构建，未发布。复用已看过的两份数据，只跑插件，不能视为新一轮随机对照。下表列出两次运行的完整耗时，包含失败。
 
 | 场景 | 通过 | 第一份 | 第二份 |
 | --- | ---: | ---: | ---: |

@@ -5,7 +5,11 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/howtomakeaname/dsh-skydive.git"
+    "url": "git+https://github.com/howtomakeaname/dsh-cua-turbo.git"
+  },
+  "homepage": "https://github.com/howtomakeaname/dsh-cua-turbo#readme",
+  "bugs": {
+    "url": "https://github.com/howtomakeaname/dsh-cua-turbo/issues"
   },
   "engines": {
     "node": ">=22"

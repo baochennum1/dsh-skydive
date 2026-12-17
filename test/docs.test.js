@@ -9,7 +9,7 @@ import { firstInputChart } from '../bench/office/first-input.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const read = file => readFileSync(root + file, 'utf8')
-const project = 'https://github.com/howtomakeaname/dsh-skydive/'
+const project = 'https://github.com/howtomakeaname/dsh-cua-turbo/'
 
 test('README charts match the recorded cross-app trials', () => {
   for (const lang of ['zh', 'en']) {

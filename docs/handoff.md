@@ -1,6 +1,6 @@
 # 维护交接
 
-[首页](../README.md) · [代码导航](../CONTRIBUTING.md) · [测试总览](../BENCHMARK.md) · [重组前的详细记录](https://github.com/howtomakeaname/dsh-skydive/blob/5f655d5ce98e0ba20a582f57820645d10f8570b0/handoff.md)
+[首页](../README.md) · [代码导航](../CONTRIBUTING.md) · [测试总览](../BENCHMARK.md) · [重组前的详细记录](https://github.com/howtomakeaname/dsh-cua-turbo/blob/5f655d5ce98e0ba20a582f57820645d10f8570b0/handoff.md)
 
 ## 版本边界
 
@@ -19,9 +19,9 @@
 | 三方交互 | [27 个会话](../bench/interaction/README.md) | 内置、插件、外部原生客户端分别通过 6/9、9/9、7/9。外部组使用同一 DSH 模型和受限命令行适配器 |
 | 三窗口自然请求 | [交接、盘点和逐次复测](../bench/office/extended.md) | 原始对照双方没有共同通过的任务。复测曾误改相似名称的测试项。批量改名新增来源行一致性检查，无法约束逐条点击 |
 | 错行检查后的交接专项 | [原始记录](../bench/office/extended-rename-result.json) · [锁屏补跑](../bench/office/extended-recovery-result.json) | `f03afc6` 两套交接均未通过。优先解决多轮后的链接抄错和连续无效重试，防止报告先于实际修改完成 |
-| 双窗口自然请求 | [14239f1](https://github.com/howtomakeaname/dsh-skydive/commit/14239f1) · [12 个会话](../bench/office/natural-static-result.json) | 插件严格通过 6/6，内置 3/6。共同通过的 3 对中插件有 2 对较慢 |
+| 双窗口自然请求 | [14239f1](https://github.com/howtomakeaname/dsh-cua-turbo/commit/14239f1) · [12 个会话](../bench/office/natural-static-result.json) | 插件严格通过 6/6，内置 3/6。共同通过的 3 对中插件有 2 对较慢 |
 | 明确说明工具用法 | [独立的 6 个会话](../bench/office/guided-static-result.json) | 双方均通过 3/3，批量操作有效。一次最终答复没有按约定输出 DONE |
-| 固定步骤 | [整篇替换修复](https://github.com/howtomakeaname/dsh-skydive/commit/e4890c2) · [窗口检查](../bench/office/direct-checks.jsonl) | 3/3 通过，13 项全部写对。没有调用模型，不能外推到自然请求 |
+| 固定步骤 | [整篇替换修复](https://github.com/howtomakeaname/dsh-cua-turbo/commit/e4890c2) · [窗口检查](../bench/office/direct-checks.jsonl) | 3/3 通过，13 项全部写对。没有调用模型，不能外推到自然请求 |
 | 长程网页 | [独立报告](../bench/long/README.md) | 2048 一万分目标仍未通过。此前单局最高 6608 分 |
 | 语音 | [转写记录](../bench/voice/README.md) | 测过本地合成语音。尚无真人语音指令到落盘的完整对照 |
 
