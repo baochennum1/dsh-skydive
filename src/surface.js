@@ -222,10 +222,13 @@ export function resolve(step, view, target, mode) {
 function needsPixels(state) {
   if (secure.test(state.tree)) return false
   if (state.truncated || state.hasUnreadableElements) return true
+  // AppKit often repeats the window title as an AXStaticText child.
+  const title = /\bAXWindow\b[^"\n]*("(?:[^"\\]|\\.)*")/.exec(state.tree)?.[1]
   let hasContent = false
   for (const row of state.tree.split('\n')) {
     if (/\bAXCanvas\b/.test(row)) return true
     if (/\bsubrole=AX(?:Close|FullScreen|Zoom|Minimize)Button\b/.test(row)) continue
+    if (title && /\bAXStaticText\b/.test(row) && row.includes(title)) continue
     if (/\bAX(?:Button|TextField|TextArea|ComboBox|CheckBox|RadioButton|Slider|Cell|Link|PopUpButton|MenuButton|Row|List|TabGroup|Switch|Stepper|SearchField)\b/.test(row) ||
         /\bAX(?:Heading|StaticText)\b.*"[^"]+"/.test(row)) hasContent = true
   }

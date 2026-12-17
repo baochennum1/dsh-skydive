@@ -642,7 +642,7 @@ for (const raw of [true, false]) {
     }
     await check({}, 0, 0)
     await check({ vision: true }, 1, 0)
-    h.d.tree = '- [1] AXWindow "Fixture"\n- [2] AXButton subrole=AXCloseButton'
+    h.d.tree = '- [1] AXWindow "Fixture"\n- [2] AXButton subrole=AXCloseButton\n- AXStaticText = "Fixture" selection=[0,0]'
     await check({}, 1, 1)
     await check({ vision: false }, 0, 0)
     await check({ query: 'AXWindow' }, 0, 0)
