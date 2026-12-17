@@ -98,10 +98,16 @@ export function programPlanner(ctx, route) {
       const last = done || /^(?:done|refresh|request-image)$/.test(value.trim())
       if (last) close(state)
       return { status: 'ptc-plan', ...(done ? {} : { line: value }), ...(!last && { cursor: state.id }) }
-    } catch {
+    } catch (error) {
       close(state)
       signal.throwIfAborted()
-      throw Error('DSH planning failed. Check the selected model and retry with a read-only preview.')
+      // A decoder error can contain an entire model line. Report only its class.
+      const message = error?.message ?? ''
+      const reason = /\(line \d+:|Invalid command|Command budget|Command too long|Plan too long|Planner may only emit/.test(message)
+        ? 'invalid-command' : /Empty plan/.test(message) ? 'empty-output'
+          : /Planner stopped|Planner disconnected|Model revised/.test(message) ? 'incomplete-stream'
+            : /UNSUPPORTED_CONTENT|image input|vision model/i.test(message) ? 'unsupported-image' : 'model-error'
+      throw Error('DSH planning failed (' + reason + '). No further commands will be issued.')
     } finally {
       state.reading = false
       signal.removeEventListener('abort', cancel)

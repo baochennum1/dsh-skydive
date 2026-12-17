@@ -38,7 +38,7 @@ export function planner(ctx, agent, route) {
     const content = [{ type: 'text', text: JSON.stringify({ goal, until, previous, state }) }]
     if (image) content.push(image)
     const askImage = 'If the goal depends on visual details (position, color, layout, icons, canvas) unavailable from these controls, output only request-image as your first command. This asks for a fresh screenshot without sending input. Never infer coordinates or color from the list order.'
-    const visual = 'If a target is only visible in the screenshot, use click X Y at its center in window thousandths (0..999), origin top left. Never invent a control ID or use find for a purely visual target. Use refresh after the click if another view is needed.'
+    const visual = 'If a target is only visible in the screenshot, use click X Y at its center in window thousandths (0..999), origin top left. Never invent a control ID or use find for a purely visual target. Output exactly one click command for a single visual target. For example, the center of the window is click 500 500. Use refresh after the click if another view is needed.'
     yield* llm.stream({ provider: selected.provider, model: selected.model, maxTokens: 1024,
       ...(selected.reasoningEffort && { reasoningEffort: selected.reasoningEffort }),
       messages: [{ role: 'user', content }], system: [system, image ? visual : allowImageRequest ? askImage : ''].filter(Boolean).join('\n'),

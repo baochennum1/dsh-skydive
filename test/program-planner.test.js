@@ -174,3 +174,9 @@ test('a model can request one extra visual round for a layout hidden behind acce
   }
   assert.equal(p.d.calls.filter(c => c.method === 'screenshot').length, 1)
 })
+
+test('host returns a diagnostic class without leaking malformed model output', async () => {
+  const p = program(async function* () { yield output('bogus SensitiveText\n'); yield finish })
+  await assert.rejects(p.flow(task), e => /invalid-command/.test(e.message) && !e.message.includes('SensitiveText'))
+  assert.equal(p.d.calls.filter(c => c.method === 'invoke').length, 0)
+})
