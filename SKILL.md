@@ -5,6 +5,11 @@ Computer Use is unavailable, access is denied or the effect of an input is unkno
 Never substitute shell commands, scripts, debugging interfaces or direct file access.
 Do not restart the application or change its data directory to verify a UI action.
 
+In a DSH program, initialize the bridge returned by tools.cua_flow({op:"status"}).
+Use flow with the same arguments. Text tasks use the host planner. Never call
+ptc_plan manually. An empty preview trace is not a completion receipt. Report
+stopReason and step count without switching to background or sending input.
+
 Use `cua_flow` on authorized applications. Keep the user's window in the background.
 When the user supplies a process ID, read that target directly with `observe` and the
 exact PID string in `app`. Omit `windowId` on the first read. Check the document title
