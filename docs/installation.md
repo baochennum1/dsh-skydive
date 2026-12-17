@@ -25,6 +25,8 @@
 
 ## 从旧包迁移
 
+旧包（包括 `dsh-skydive@0.3.0`）在电脑操作不可用时可能允许模型继续调用其他工具。遇到报错请停止任务，避免改用脚本直接修改应用数据。
+
 `dsh-cua-flow`、`dsh-skydive` 和 `dsh-cua-turbo` 都会注册同一个 `cua_flow` 工具。只在需要升级的配置中移除实际已安装的旧包，再安装新包。Desktop 可在插件管理器中操作。Web 用户可在设置好下方的 `DSH` 变量后执行 `"$DSH" plugin --profile web remove dsh-skydive`。工具调用和使用 `id: cua-flow` 的配置可以保留。手写的 `name: dsh-skydive` 需改为 `name: dsh-cua-turbo`。
 
 ## 从源码安装

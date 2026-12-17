@@ -106,6 +106,24 @@ test('the scenario table includes every release attempt and excludes separate fo
   }
 })
 
+test('both README examples match the paired list trials', () => {
+  const rows = JSON.parse(read('bench/scenarios/browser-result.json')).rows.filter(r => r.task === 'todos')
+  assert.equal(rows.length, 4)
+  assert.ok(rows.every(r => r.success && r.inputs.length === 10))
+  const stats = summarize(rows)
+  for (const file of ['README.md', 'docs/README.en.md']) {
+    const table = read(file).split('\n').filter(line => line.startsWith('| ')).slice(2, 5)
+    for (const group of ['builtin', 'flow']) {
+      const col = group === 'flow' ? 3 : 2
+      const numbers = table.map(line => Number(line.split('|')[col].match(/[0-9.]+/)[0]))
+      assert.deepEqual(numbers, [
+        ...[1, 2].map(pair => rows.find(r => r.group === group && r.pair === pair).tools.length),
+        Math.round(stats[group].totalMs.median / 10) / 100,
+      ])
+    }
+  }
+})
+
 test('recorded scores distinguish dispatch, acknowledgment, observation and interrupted sessions', () => {
   const complete = JSON.parse(read('bench/long/recorded-result.json'))
   const events = read('bench/long/recorded-interruption.jsonl').trim().split('\n').map(line => JSON.parse(line))

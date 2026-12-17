@@ -24,7 +24,7 @@ In the isolated example above, DSH CUA Turbo can open the menu, rename a bookmar
 
 ## Install
 
-Choose the command for your profile. If you have `dsh-skydive` or `dsh-cua-flow` installed, [remove the old package](installation.md#从旧包迁移) from that profile first. These packages register the same `cua_flow` tool.
+Choose the command for your profile. If you’re upgrading, [remove the old package](installation.md#从旧包迁移) from that profile first. These packages register the same `cua_flow` tool.
 
 **Desktop** — Launch the app once and quit with ⌘Q before installing from the terminal. You can also [install a local archive](installation.md#desktop-应用内安装) in the plugin manager.
 
@@ -48,7 +48,7 @@ Start a new DSH conversation and check the desktop connection.
 
 Check for `transport` and `caps.sessionLocked: false` before trying the [examples](usage.md).
 
-**Keep your everyday browser profile out of tests.** Use a separate environment with disposable data, signed out and with sync turned off. Stop if the agent proposes scripts, switching data directories or editing application files. Older releases including `dsh-skydive@0.3.0` can leave other tools available when Computer Use fails.
+**Keep your everyday browser profile out of tests.** Use a separate environment with disposable data, signed out and with sync turned off. Stop if the agent proposes scripts, switching data directories or editing application files. [Migration and safety notes](installation.md#从旧包迁移)
 
 ## More ways to use DSH CUA Turbo
 
@@ -63,14 +63,17 @@ DSH calls DSH CUA Turbo through the [`cua_flow`](usage.md) tool.
 - **Batch actions.** When you know the fields and values, `apply` can group the changes in one call. It reads each value back and stops before submission if a value differs.
 - **Stream commands.** For tasks that depend on the current window, `task` checks each complete command as it arrives. It can act before the model finishes its response and read the window again when it changes.
 
-These measurements come from the previous release, `dsh-skydive@0.3.0`. Both tools completed two TodoMVC lists correctly on the same Mac using `deepseek-flash`. Each run used 10 native inputs. The difference was how often the model had to call a tool.
+### How many tool calls do ten inputs take?
 
-| TodoMVC | DSH built-in CUA | DSH-SkyDive |
+On the same Mac, `deepseek-flash` entered two TodoMVC lists with each tool. Both tools got every item right and used ten native inputs per list.
+
+| TodoMVC | DSH built-in CUA | Batching with `cua_flow` |
 | --- | ---: | ---: |
-| Tool calls per list | 17 and 20 | 4 and 5 |
+| First list | 17 calls | **4 calls** |
+| Second list | 20 calls | **5 calls** |
 | Median time | 16.10 s | **6.07 s** |
 
-Across four task types, the built-in tool and `dsh-skydive@0.3.0` each passed 3 of 8 trials. Including failed attempts, SkyDive had a longer median runtime. [See every result, failure and candidate retest](../BENCHMARK.md)
+The speedup was specific to these lists. Across all eight trials, including tabs, spreadsheets and slides, each tool passed three. The plugin had a longer median runtime when failures were included. [See tested versions, individual results and failure cases](../BENCHMARK.md)
 
 ## Permissions and privacy
 

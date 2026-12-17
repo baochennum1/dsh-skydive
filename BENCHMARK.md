@@ -2,9 +2,13 @@
 
 [返回首页](README.md) · [复现方法](https://github.com/howtomakeaname/dsh-cua-turbo/blob/main/bench/README.md) · [跨应用逐次记录](https://github.com/howtomakeaname/dsh-cua-turbo/blob/main/bench/office/natural-static-result.json)
 
-**npm 0.3.0 的四类新任务**中，DSH 内置 CUA 和 DSH-SkyDive 均通过 3/8。插件的首次输入提交中位数从内置的 4.35 秒降到 2.55 秒，包含失败的整轮中位数从 22.86 秒升到 30.35 秒。双方共同通过的两份清单用时从 16.10 秒降到 6.07 秒。另一次先激活办公窗口的对照中，内置通过 3/4，插件通过 2/4。[逐次结果、误报与窗口焦点](https://github.com/howtomakeaname/dsh-cua-turbo/blob/main/bench/scenarios/README.md)
+## 清单、标签页、表格与幻灯片
 
-[未发布的候选版](https://github.com/howtomakeaname/dsh-cua-turbo/blob/main/bench/scenarios/README.md#本地候选版复测)复用上述数据，单独复测通过 7/8。办公场景先激活应用，另有一次演示文稿超时。此轮没有同步重跑内置组，不能用于估算相对提升。
+测试包为 `dsh-skydive@0.3.0`，运行日期为 2026 年 12 月 16 日。首页展示其中的两份清单。当前 `dsh-cua-turbo` 的审批与观察策略已有变化，尚未重跑这组对照。
+
+**四类任务**中，DSH 内置 CUA 和 DSH-SkyDive 均通过 3/8。插件的首次输入提交中位数从内置的 4.35 秒降到 2.55 秒，包含失败的整轮中位数从 22.86 秒升到 30.35 秒。双方共同通过的两份清单用时从 16.10 秒降到 6.07 秒。另一次先激活办公窗口的对照中，内置通过 3/4，插件通过 2/4。[逐次结果、误报与窗口焦点](https://github.com/howtomakeaname/dsh-cua-turbo/blob/main/bench/scenarios/README.md)
+
+[同一时期的候选版](https://github.com/howtomakeaname/dsh-cua-turbo/blob/main/bench/scenarios/README.md#本地候选版复测)复用上述数据，单独复测通过 7/8。办公场景先激活应用，另有一次演示文稿超时。此轮没有同步重跑内置组，不能用于估算相对提升。
 
 **同一开发版的 20 次办公实测**使用了两套新的业务数据，内置通过 5/10，Skydive 通过 9/10。两组各有一次误报完成。双方都通过的 5 对全部来自双窗口，Skydive 首次输入提前 1.73 秒，整轮节省 4.63 秒，降幅 28.9%。三项均为逐对计算后的中位数。[逐次记录、输入间隔与保存核验](https://github.com/howtomakeaname/dsh-cua-turbo/blob/main/bench/office/fresh.md)
 
