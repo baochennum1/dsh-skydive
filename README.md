@@ -76,7 +76,7 @@ DSH 通过 [`cua_flow`](docs/usage.md) 调用 SkyDive。
 
 ## 权限与隐私
 
-默认只预览，后台执行需明确指定。系统键鼠输入还需单独授权。截图默认关闭，预览时窗口文字仍可能发送给模型。可随时在 DSH 中停止，已经执行的操作不会自动撤销。
+默认只预览，后台执行需明确指定。系统键鼠输入还需单独授权。预览时也可能向模型发送窗口文字。源码版的 `task` 会在控件信息不足时补充目标窗口截图。只允许文字时请传 `vision: false`，并省略 `screenOnly`。可随时在 DSH 中停止，已经执行的操作不会自动撤销。
 
 [工具参考](docs/reference.md) · [虚拟指针与配置](docs/configuration.md) · [从源码安装](docs/installation.md#从源码安装) · [参与开发](https://github.com/howtomakeaname/dsh-skydive/blob/main/CONTRIBUTING.md) · [反馈问题](https://github.com/howtomakeaname/dsh-skydive/issues)
 

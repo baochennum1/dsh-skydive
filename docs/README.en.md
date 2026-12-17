@@ -76,7 +76,7 @@ Across four task types, the built-in tool and npm 0.3.0 each passed 3 of 8 trial
 
 ## Permissions and privacy
 
-Actions default to preview. Request background execution explicitly. System keyboard and mouse input require separate approval. Screenshots are off by default. Window text can still reach the model during a preview. Stopping a task in DSH leaves completed actions in place.
+Actions default to preview. Request background execution explicitly. System keyboard and mouse input require separate approval. Even a preview may send window text to the model. In the source build, a planning task can add a screenshot when controls omit visual details. For text only, set `vision: false` and omit `screenOnly`. Stopping a task in DSH leaves completed actions in place.
 
 [Tool reference](reference.md) · [Pointer and configuration](configuration.md) · [Install from source](installation.md#从源码安装) · [Contributing](https://github.com/howtomakeaname/dsh-skydive/blob/main/CONTRIBUTING.md) · [Issues](https://github.com/howtomakeaname/dsh-skydive/issues)
 
