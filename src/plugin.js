@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { compile, workflowOptions } from './workflow.js'
 import { grammar } from './commands.js'
 import { Snapshot } from './snapshot.js'
+import { programPlanner } from './ptc-planner.js'
 import { stopReason, turnBoundary } from './stop.js'
 import { createDriver } from './dsh.js'
 import { metrics, report, validate } from './run.js'
@@ -15,8 +16,8 @@ const string = description => ({ type: 'string', description })
 const parameters = {
   type: 'object', required: ['op'], additionalProperties: false,
   properties: {
-    op: { type: 'string', enum: ['apply', 'task', 'act', 'observe', 'watch', 'windows', 'apps', 'status', 'history', 'stop'],
-      description: 'Use apply for labeled changes or task for adaptive work. observe is read-only.' },
+    op: { type: 'string', enum: ['apply', 'task', 'act', 'observe', 'watch', 'windows', 'apps', 'status', 'history', 'stop', 'ptc_plan'],
+      description: 'Use apply for labeled changes or task for adaptive work. observe is read-only. ptc_plan is reserved for the program bridge.' },
     app: string('有进程号时将该数字原样作为字符串传入。Use the exact PID string when supplied. Otherwise use the application selector. DSH may launch after approval.'),
     windowId: string('首次 observe 只传 app，省略 windowId。Only use a windowId returned for this app, never a process ID.'),
     query: string('Filter AX lines by literal terms separated by |, or search installed apps.'),
@@ -132,6 +133,7 @@ export function apply(ctx, config = {}) {
   } } : parameters
   if (route !== undefined && (!route || typeof route.provider !== 'string' || !route.provider ||
       typeof route.model !== 'string' || !route.model)) throw new Error('planner requires provider and model')
+  const planInProgram = programPlanner(ctx, route)
   const boundary = turnBoundary(ctx)
   const active = new Map()
   const handles = new WeakMap()
@@ -166,6 +168,7 @@ export function apply(ctx, config = {}) {
       const { agent } = exec
       if (!agent || exec.host) throw new Error('A local DSH agent is required')
       const operation = args?.op
+      if (operation === 'ptc_plan') return planInProgram(args, exec)
       const previous = dialogs.get(agent)
       dialogs.delete(agent)
       // Some models serialize an omitted selector as "". Only allow this
@@ -182,7 +185,7 @@ export function apply(ctx, config = {}) {
       if (exec.parent && ctx.tools.get('run_code', agent)) {
         if (panel) throw new Error('Use the voice panel from the standard preset')
         const url = JSON.stringify(new URL('./ptc.js', import.meta.url).href)
-        return { status: 'ptc', instruction: 'Initialize once in run_code, then call await flow(args). No input was dispatched.',
+        return { status: 'ptc', instruction: 'Initialize in run_code, then call await flow(args). Text tasks use the current DSH model. No input was dispatched.',
           code: 'var { connectFlow } = await import(' + url + '); var flow = connectFlow(() => tools)' }
       }
       if (exec.toolStep) checkRename(renames.get(agent), request)

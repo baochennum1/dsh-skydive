@@ -2,7 +2,7 @@ import { command, limits } from './commands.js'
 
 // A line break commits a command. A buffered tail commits only after a clean model stop.
 // Pull one line at a time so a slow desktop cannot build an unbounded input queue.
-export async function* decode(chunks, signal) {
+export async function* decode(chunks, signal, { lines = false } = {}) {
   let pending = '', total = 0, count = 0, stopped = false
   const blocks = new Map()
   function* feed(delta) {
@@ -16,7 +16,8 @@ export async function* decode(chunks, signal) {
       signal.throwIfAborted()
       if (++count > limits.lines) throw new Error('Command budget exhausted')
       try {
-        yield command(row)
+        const step = command(row)
+        yield lines ? row : step
       } catch (error) {
         throw new Error(error.message + ' (line ' + count + ': ' + row.slice(0, 120) + ')')
       }

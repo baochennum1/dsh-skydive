@@ -29,7 +29,7 @@ done
 Each edit is checked automatically. Never guess an ID, a label or a value that depends on unseen content.
 ${plannerGrammar}`
 
-function planner(ctx, agent, route) {
+export function planner(ctx, agent, route) {
   return async function* ({ observation, goal, until, previous }, signal) {
     const llm = ctx.get('llm')
     const selected = route ?? agent.model?.current()

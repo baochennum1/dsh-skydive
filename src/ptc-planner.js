@@ -1,0 +1,87 @@
+import { randomUUID } from 'node:crypto'
+import { decode } from './stream.js'
+import { planner } from './dsh.js'
+import { limits } from './commands.js'
+
+// The host owns the model. Only validated command lines travel back to the
+// program. Neither this binding nor the planner has a desktop dispatch path.
+function parse(args) {
+  if (typeof args.plan !== 'string' || args.plan.length > 98304 ||
+      Object.keys(args).some(key => !['op', 'plan'].includes(key))) throw Error('Invalid planner request')
+  let data
+  try { data = JSON.parse(args.plan) } catch { throw Error('Invalid planner request') }
+  const { goal, until, observation, previous } = data ?? {}
+  if (typeof goal !== 'string' || !goal.trim() || goal.length > 2048 ||
+      (until !== undefined && (typeof until !== 'string' || until.length > 2048)) ||
+      typeof observation?.tree !== 'string' || observation.tree.length > 12000 ||
+      typeof observation.frame !== 'string' || !/^[0-9a-f]{24}$/.test(observation.frame) ||
+      'image' in observation || !Array.isArray(previous) || previous.length > limits.lines ||
+      !previous.every(op => typeof op === 'string' && /^[a-z-]{1,32}$/.test(op))) {
+    throw Error('Expected a bounded accessibility observation')
+  }
+  return { goal, until, observation, previous }
+}
+
+export function programPlanner(ctx, route) {
+  const streams = new Map()
+  function close(state) {
+    if (streams.get(state.agent) !== state) return
+    streams.delete(state.agent)
+    clearTimeout(state.timer)
+    state.controller.abort()
+    state.lines.return().catch(() => {})
+  }
+  // The parent token is minted by DSH. Never resume an iterator in a later
+  // run_code call, even if the worker and the Agent survived the previous run.
+  ctx.on('tools/execute', async (exec, next) => {
+    if (exec.name !== 'run_code') return next()
+    try { return await next() } finally {
+      const state = streams.get(exec.agent)
+      if (state && state.parent === exec.token) close(state)
+    }
+  })
+  ctx.effect(() => () => { for (const state of streams.values()) close(state) }, 'cua-flow.planners')
+  return async (args, exec) => {
+    const { agent, parent, signal } = exec
+    if (!parent?.token || !ctx.tools.get('run_code', agent)) throw Error('Only available inside a DSH program')
+    signal.throwIfAborted()
+    let state = streams.get(agent)
+    if (args.frame) {
+      if (!state || state.parent !== parent.token || args.frame !== state.id ||
+          Object.keys(args).some(k => !['op', 'frame', 'plan'].includes(k))) throw Error('Expired planner stream')
+      if (args.plan === 'close') {
+        close(state)
+        return { status: 'closed' }
+      }
+      if (args.plan !== undefined || state.reading) throw Error('Invalid planner pull')
+    } else {
+      if (state) throw Error('Another planner stream is running')
+      const request = parse(args)
+      const controller = new AbortController()
+      const chunks = planner(ctx, agent, route)(request, controller.signal)
+      state = { agent, parent: parent.token, id: randomUUID(), controller,
+        lines: decode(chunks, controller.signal, { lines: true }) }
+      streams.set(agent, state)
+      state.timer = setTimeout(() => close(state), 120000)
+      state.timer.unref()
+    }
+    const cancel = () => close(state)
+    signal.addEventListener('abort', cancel, { once: true })
+    state.reading = true
+    try {
+      const { value, done } = await state.lines.next()
+      signal.throwIfAborted()
+      state.controller.signal.throwIfAborted()
+      const last = done || /^(?:done|refresh)$/.test(value.trim())
+      if (last) close(state)
+      return { status: 'ptc-plan', ...(done ? {} : { line: value }), ...(!last && { cursor: state.id }) }
+    } catch {
+      close(state)
+      signal.throwIfAborted()
+      throw Error('DSH planning failed. Check the selected model and retry with a read-only preview.')
+    } finally {
+      state.reading = false
+      signal.removeEventListener('abort', cancel)
+    }
+  }
+}

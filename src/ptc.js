@@ -4,6 +4,30 @@ import { run, validate } from './run.js'
 import { compile } from './workflow.js'
 import { Snapshot } from './snapshot.js'
 
+// Pull only as fast as the normal engine validates and executes each command.
+// The program retains all desktop reads, approval checks and cancellation.
+async function* hostStream(tools, request, signal) {
+  if (request.observation.image) throw Error('For image planning use the standard preset or a custom chunk source')
+  if (typeof tools.cua_flow !== 'function') throw Error('Enable SkyDive in this program or supply a chunk source')
+  let cursor
+  try {
+    do {
+      signal.throwIfAborted()
+      const result = await tools.cua_flow({ op: 'ptc_plan', ...(cursor
+        ? { frame: cursor } : { plan: JSON.stringify(request) }) })
+      if (result?.status !== 'ptc-plan') throw Error('Update the SkyDive host to enable program planning')
+      cursor = result.cursor
+      signal.throwIfAborted()
+      if (result.line !== undefined) yield { type: 'text-delta', index: 0, text: result.line + '\n' }
+    } while (cursor)
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  } finally {
+    if (cursor) {
+      try { await tools.cua_flow({ op: 'ptc_plan', frame: cursor, plan: 'close' }) } catch { /* parent closed */ }
+    }
+  }
+}
+
 export function connectFlow(getTools, plan) {
   const handles = new Map()
   const snapshot = new Snapshot()
@@ -35,7 +59,7 @@ export function connectFlow(getTools, plan) {
       const row = answers?.find(r => r.id === 'flow-review')
       return !row?.custom?.trim() && row?.selected?.length === 1 && row.selected[0] === 'Allow once'
     },
-    plan: plan ?? (() => { throw new Error('For model planning use the standard preset or supply a chunk source') }),
+    plan: plan ?? ((request, signal) => hostStream(getTools(), request, signal)),
   }
   async function flow(args) {
     args = compile(args)
