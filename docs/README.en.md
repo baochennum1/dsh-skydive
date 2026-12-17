@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="installation.md#从源码安装"><img src="assets/npm.svg" alt="src v0.3.0"></a>
+  <a href="https://www.npmjs.com/package/dsh-cua-turbo"><img src="assets/npm.svg" alt="npm v0.3.0"></a>
   <a href="installation.md"><img src="assets/platform.svg" alt="macOS · DSH Desktop and Web"></a>
 </p>
 
@@ -24,22 +24,18 @@ In the isolated example above, DSH CUA Turbo can open the menu, rename a bookmar
 
 ## Install
 
-The new package name is `dsh-cua-turbo`. It has not been published to npm yet. Build the archive from this checkout. If you have `dsh-skydive` or `dsh-cua-flow` installed, remove it from the target profile first. All three packages register the same `cua_flow` tool.
+Choose the command for your profile. If you have `dsh-skydive` or `dsh-cua-flow` installed, [remove the old package](installation.md#从旧包迁移) from that profile first. These packages register the same `cua_flow` tool.
+
+**Desktop** — Launch the app once and quit with ⌘Q before installing from the terminal. You can also [install a local archive](installation.md#desktop-应用内安装) in the plugin manager.
 
 ```sh
-archive="$(npm pack --silent)"
-```
-
-**Desktop** — Launch the app once and quit with ⌘Q before installing from the terminal. You can also select the archive in the plugin manager.
-
-```sh
-dsh plugin --profile desktop add "$PWD/$archive"
+dsh plugin --profile desktop add dsh-cua-turbo
 ```
 
 **Web** uses a separate plugin profile.
 
 ```sh
-dsh plugin --profile web add "$PWD/$archive"
+dsh plugin --profile web add dsh-cua-turbo
 ```
 
 Reopen DSH. Check that **DSH CUA Turbo** and **Computer Use** are enabled and that DSH has Accessibility access in macOS. [Can't find the dsh command?](installation.md#命令行安装)
@@ -74,11 +70,11 @@ These measurements come from the previous release, `dsh-skydive@0.3.0`. Both too
 | Tool calls per list | 17 and 20 | 4 and 5 |
 | Median time | 16.10 s | **6.07 s** |
 
-Across four task types, the built-in tool and npm 0.3.0 each passed 3 of 8 trials. Including failed attempts, SkyDive had a longer median runtime. [See every result, failure and candidate retest](../BENCHMARK.md)
+Across four task types, the built-in tool and `dsh-skydive@0.3.0` each passed 3 of 8 trials. Including failed attempts, SkyDive had a longer median runtime. [See every result, failure and candidate retest](../BENCHMARK.md)
 
 ## Permissions and privacy
 
-Actions default to preview. Request background execution explicitly. Deletion, sending, payment and system input require separate approval for each protected step. Even a preview may send window text to the model. In the source build, a planning task can add a screenshot when controls omit visual details. For text only, set `vision: false` and omit `screenOnly`. Stopping a task in DSH leaves completed actions in place.
+Actions default to preview. Request background execution explicitly. Deletion, sending, payment and system input require separate approval for each protected step. Even a preview may send window text to the model. A planning task can add a screenshot when controls omit visual details. For text only, set `vision: false` and omit `screenOnly`. Stopping a task in DSH leaves completed actions in place.
 
 [Tool reference](reference.md) · [Pointer and configuration](configuration.md) · [Install from source](installation.md#从源码安装) · [Contributing](https://github.com/howtomakeaname/dsh-cua-turbo/blob/main/CONTRIBUTING.md) · [Issues](https://github.com/howtomakeaname/dsh-cua-turbo/issues)
 

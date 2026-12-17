@@ -27,14 +27,19 @@ test('package identity, DSH patch and install instructions agree', () => {
     const cli = file === 'docs/installation.md' ? '"$DSH"' : 'dsh'
     const guide = read(file)
     assert.ok(guide.includes(name) && guide.includes('DSH CUA Turbo'))
-    assert.ok(guide.includes('archive="$(npm pack --silent)"'))
+    assert.doesNotMatch(guide, /尚未发布到 npm|not been published to npm/i)
     assert.doesNotMatch(guide, / add dsh-skydive\b/)
     for (const profile of ['desktop', 'web']) {
-      const command = `${cli} plugin --profile ${profile} add "$PWD/$archive"`
+      const command = `${cli} plugin --profile ${profile} add ${name}`
       assert.ok(read(file).split('\n').includes(command), `${file} missing ${command}`)
     }
   }
-  assert.ok(read('docs/installation.md').includes('remove ' + name))
+  const install = read('docs/installation.md')
+  assert.ok(install.includes('archive="$(npm pack --silent)"'))
+  for (const profile of ['desktop', 'web']) {
+    assert.ok(install.includes(`"$DSH" plugin --profile ${profile} add "$PWD/$archive"`))
+  }
+  assert.ok(install.includes('remove ' + name))
   assert.ok(!manifest.files.includes('bench'))
   assert.equal(manifest.publishConfig.registry, 'https://registry.npmjs.org/')
 })

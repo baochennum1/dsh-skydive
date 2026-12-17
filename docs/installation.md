@@ -4,7 +4,9 @@
 
 ## 选择版本
 
-当前源码包名为 `dsh-cua-turbo`，插件列表中显示 **DSH CUA Turbo**。新包尚未发布到 npm，请按[从源码安装](#从源码安装)生成压缩包。旧包 `dsh-skydive` 不会自动升级到新包。
+[`dsh-cua-turbo`](https://www.npmjs.com/package/dsh-cua-turbo) 在插件列表中显示为 **DSH CUA Turbo**。首次安装可直接看[命令行安装](#命令行安装)。旧包不会自动升级，请先看[从旧包迁移](#从旧包迁移)。
+
+新包保留 `cua_flow` 接口，增加了逐步高风险审批、PTC 宿主模型流和窗口读取诊断。模型规划可能自动补充目标窗口截图，敏感窗口请设置 `vision: false` 并省略 `screenOnly`。详见[选择窗口信息](reference.md#选择窗口信息)。
 
 已验证的环境为 macOS arm64、DeepSeek Harness 0.3.0-rc.2、Node.js 22。插件通过 DSH 内置的电脑操作服务工作，无额外 npm 运行依赖。先确认系统已允许 DSH 使用辅助功能。只有需要截图时才需要屏幕录制权限。
 
@@ -21,6 +23,10 @@
 
 虚拟指针由 DSH 绘制。旧版插件即便没有 `pointerOverlay` 字段，宿主也可能已开启动画。
 
+## 从旧包迁移
+
+`dsh-cua-flow`、`dsh-skydive` 和 `dsh-cua-turbo` 都会注册同一个 `cua_flow` 工具。只在需要升级的配置中移除实际已安装的旧包，再安装新包。Desktop 可在插件管理器中操作。Web 用户可在设置好下方的 `DSH` 变量后执行 `"$DSH" plugin --profile web remove dsh-skydive`。工具调用和使用 `id: cua-flow` 的配置可以保留。手写的 `name: dsh-skydive` 需改为 `name: dsh-cua-turbo`。
+
 ## 从源码安装
 
 在包含 `dsh-cua-turbo` 的源码根目录执行。第一条命令应输出 `dsh-cua-turbo`，如果输出旧名，请检查当前分支。
@@ -31,8 +37,6 @@ npm test
 archive="$(npm pack --silent)"
 printf '%s\n' "$PWD/$archive"
 ```
-
-**从旧版本迁移**　`dsh-cua-flow`、`dsh-skydive` 和 `dsh-cua-turbo` 都会注册同一个 `cua_flow` 工具。只在需要升级的配置中移除实际已安装的旧包，再安装新包。Desktop 可在插件管理器中操作。Web 用户可在设置好下方的 `DSH` 变量后执行 `"$DSH" plugin --profile web remove dsh-skydive`。工具调用和使用 `id: cua-flow` 的配置可以保留。手写的 `name: dsh-skydive` 需改为 `name: dsh-cua-turbo`。
 
 ### Desktop 应用内安装
 
@@ -52,17 +56,24 @@ DSH="$(command -v dsh || printf '%s' '/Applications/DeepSeek Harness.app/Content
 
 ### 2. 选择使用的客户端
 
-在 DSH 0.3.0-rc.2 中，`plugin` 必须指定 `--profile`。压缩包路径由前面的打包命令生成，请在同一终端和目录里执行。两个配置相互独立。
+在 DSH 0.3.0-rc.2 中，`plugin` 必须指定 `--profile`。Desktop 和 Web 的插件配置相互独立，按使用端选择一条命令。
 
 **DSH Desktop** 先打开一次桌面应用初始化配置，随后用 ⌘Q 完全退出。只关闭窗口可能会留下后台进程。详见 [Desktop 官方说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/desktop/README.zh.md)。
 
 ```sh
-"$DSH" plugin --profile desktop add "$PWD/$archive"
+"$DSH" plugin --profile desktop add dsh-cua-turbo
 ```
 
 **DSH Web**
 
 ```sh
+"$DSH" plugin --profile web add dsh-cua-turbo
+```
+
+如果已[从源码打包](#从源码安装)，可在打包时使用的终端和目录下改用本地安装。以下命令同样只需选一条。
+
+```sh
+"$DSH" plugin --profile desktop add "$PWD/$archive"
 "$DSH" plugin --profile web add "$PWD/$archive"
 ```
 

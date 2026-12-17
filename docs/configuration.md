@@ -40,7 +40,7 @@ macOS 的独立 headless 配置已加载电脑操作、同时缺少 `ui-cua` 和
 
 在 PTC / Deep PTC 的 `run_code` 里调用 `inspect(await tools.cua_flow({op:"status"}))`，使用返回的本机模块初始化语句。持久化程序初始化一次即可。更新插件后，请在新会话里重新初始化桥接。
 
-当前源码版的 `connectFlow(() => tools)` 可以直接用宿主模型规划文本和视觉任务。已安装的 npm 0.3.0 仍需要显式传入第二个参数提供模型流，或使用标准预设。
+`dsh-cua-turbo` 的 `connectFlow(() => tools)` 可以直接用宿主模型规划文本和视觉任务。旧包 `dsh-skydive@0.3.0` 仍需要显式传入第二个参数提供模型流，或使用标准预设。
 
 ```js
 const result = await flow({ op: 'task', app: 'Example', windowId: '42',

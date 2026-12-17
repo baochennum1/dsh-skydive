@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="docs/installation.md#从源码安装"><img src="docs/assets/npm.svg" alt="src v0.3.0"></a>
+  <a href="https://www.npmjs.com/package/dsh-cua-turbo"><img src="docs/assets/npm.svg" alt="npm v0.3.0"></a>
   <a href="docs/installation.md"><img src="docs/assets/platform.svg" alt="macOS · DSH Desktop 和 Web"></a>
 </p>
 
@@ -24,22 +24,18 @@
 
 ## 安装
 
-`dsh-cua-turbo` 是插件的新包名，尚未发布到 npm。当前从这个版本的源码目录打包。已安装 `dsh-skydive` 的用户请先看[迁移说明](docs/installation.md#从源码安装)，同一配置只保留一个版本。
+按使用端选择一条命令。已经安装 `dsh-skydive` 或 `dsh-cua-flow` 的用户，请先按[迁移说明](docs/installation.md#从旧包迁移)移除对应配置中的旧包，避免重复注册 `cua_flow`。
+
+**Desktop**　先打开一次应用，再按 ⌘Q 退出。也可在[插件管理器中安装压缩包](docs/installation.md#desktop-应用内安装)。
 
 ```sh
-archive="$(npm pack --silent)"
-```
-
-**Desktop**　先打开一次应用，再按 ⌘Q 退出。也可直接在插件管理器中选择上一步生成的压缩包。
-
-```sh
-dsh plugin --profile desktop add "$PWD/$archive"
+dsh plugin --profile desktop add dsh-cua-turbo
 ```
 
 **Web**　使用独立的插件配置。
 
 ```sh
-dsh plugin --profile web add "$PWD/$archive"
+dsh plugin --profile web add dsh-cua-turbo
 ```
 
 重新打开 DSH，确认已启用 **DSH CUA Turbo** 和 **自动电脑操作**，并在 macOS 中授予 DSH 辅助功能权限。[找不到 dsh 命令？](docs/installation.md#命令行安装)
@@ -78,7 +74,7 @@ DSH 通过 [`cua_flow`](docs/usage.md) 调用 DSH CUA Turbo。
 
 ## 权限与隐私
 
-默认只预览，后台执行需明确指定。删除、发送、付款等高风险操作及系统键鼠输入需逐步确认。预览时也可能向模型发送窗口文字。源码版的 `task` 会在控件信息不足时补充目标窗口截图。只允许文字时请传 `vision: false`，并省略 `screenOnly`。可随时在 DSH 中停止，已经执行的操作不会自动撤销。
+默认只预览，后台执行需明确指定。删除、发送、付款等高风险操作及系统键鼠输入需逐步确认。预览时也可能向模型发送窗口文字。`task` 会在控件信息不足时补充目标窗口截图。只允许文字时请传 `vision: false`，并省略 `screenOnly`。可随时在 DSH 中停止，已经执行的操作不会自动撤销。
 
 [工具参考](docs/reference.md) · [虚拟指针与配置](docs/configuration.md) · [从源码安装](docs/installation.md#从源码安装) · [参与开发](https://github.com/howtomakeaname/dsh-cua-turbo/blob/main/CONTRIBUTING.md) · [反馈问题](https://github.com/howtomakeaname/dsh-cua-turbo/issues)
 

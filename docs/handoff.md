@@ -4,9 +4,9 @@
 
 ## 版本边界
 
-- 当前源码包名为 `dsh-cua-turbo`，在插件列表中显示为 DSH CUA Turbo。尚未发布新包。配置 ID `cua-flow`、工具 `cua_flow` 和技能 `cua-flow` 保持兼容。升级前先从目标配置移除旧包，详见[迁移说明](installation.md#从源码安装)。
-- [旧包的 npm 版本记录](https://www.npmjs.com/package/dsh-skydive?activeTab=versions) 可核对当前发布版本。安装后由 DSH 加载 `cua_flow` 工具和 `cua-flow` 技能。Web 与 Desktop 分别管理插件配置。
-- 0.3.0 新增表格计算、批量对话框、指针状态及整篇替换。早期开发包和 npm 0.2.0 曾共用版本号。复测时请记录源码提交和压缩包校验值，历史性能数据保留对应的开发版编号。
+- 当前源码包名为 `dsh-cua-turbo`，在插件列表中显示为 DSH CUA Turbo。配置 ID `cua-flow`、工具 `cua_flow` 和技能 `cua-flow` 保持兼容。升级前先从目标配置移除旧包，详见[迁移说明](installation.md#从旧包迁移)。
+- [新包的 npm 版本记录](https://www.npmjs.com/package/dsh-cua-turbo?activeTab=versions) 可核对当前发布版本。安装后由 DSH 加载 `cua_flow` 工具和 `cua-flow` 技能。Web 与 Desktop 分别管理插件配置。
+- 旧包 `dsh-skydive@0.3.0` 新增表格计算、批量对话框、指针状态及整篇替换。早期开发包和 npm 0.2.0 曾共用版本号。复测时请记录源码提交和压缩包校验值，历史性能数据保留对应的开发版编号。
 - 同一配置只安装一个版本。早期的 `dsh-cua-flow` 会注册同名工具。测试使用独立的 `DSH_HOME`，不需要修改日常配置。
 
 ## 最近验证
