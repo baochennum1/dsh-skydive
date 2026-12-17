@@ -77,7 +77,8 @@ export function validate(args) {
 
 export function metrics() {
   return { calls: 0, reads: 0, reused: 0, unchanged: 0, dispatched: 0, rounds: 0,
-    firstInputMs: null, observeMs: 0, modelWaitMs: 0, approvalMs: 0, inputMs: 0, totalMs: 0 }
+    firstInputMs: null, connectMs: 0, observeMs: 0, axMs: 0, axCalls: 0, expandedMs: 0,
+    expandedCalls: 0, retryMs: 0, retries: 0, screenshotMs: 0, summarizeMs: 0, modelWaitMs: 0, approvalMs: 0, inputMs: 0, totalMs: 0 }
 }
 
 export function report(stats) {
@@ -123,7 +124,11 @@ export async function run(args, driver, signal, stats = metrics()) {
     return { ...result, trace, metrics: report(stats) }
   }
   validate(args)
+  const connecting = now()
+  const observeBefore = stats.observeMs
   const target = driver.connect ? await driver.connect(args, signal, stats) : await connect(args, call)
+  // Initial AX reads can share the connection program. Count that time just once.
+  stats.connectMs += Math.max(0, now() - connecting - (stats.observeMs - observeBefore))
   signal.throwIfAborted()
   if (args.op === 'status') return finish({ caps: target.caps, transport: driver.transport })
   if (args.op === 'apps') return finish({ apps: target.apps })
@@ -376,7 +381,11 @@ export async function run(args, driver, signal, stats = metrics()) {
         if (confirmed(next)) return result('matched')
       }
     }
-    if (!live) return result(mode)
+    if (!live) {
+      const preview = result(mode)
+      if (planner) preview.stopReason = end ?? 'stream-end'
+      return preview
+    }
     if (!steps && end === 'refresh' && round + 1 < maxRounds) {
       // A refresh means the planner needs a new tree. Wait briefly for the frame
       // to change, then plan again instead of burning the full receipt timeout.

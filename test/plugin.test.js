@@ -40,7 +40,7 @@ function harness({ raw = false, planner, config } = {}) {
         } else {
           const inspect = x => typeof x === 'string' ? logs.push(x + '\n') : content.push(x)
           programs.push(args.code)
-          await vm.runInNewContext('(async()=>{' + args.code + '})()', { tools: { cua }, inspect },
+          await vm.runInNewContext('(async()=>{' + args.code + '})()', { tools: { cua }, inspect, performance, setTimeout },
             { importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER })
           value = { logs }
         }
@@ -538,4 +538,41 @@ test('cancelled turn cleanup, PTC initialization and selector errors do not leav
   h.d.windows.push({ windowId: 'other', isOnScreen: true })
   assert.equal((await h.call({ op: 'observe', app: 'Fixture' })).status, 'select-window')
   assert.equal(h.listeners.guard(exec), undefined)
+})
+
+test('preview identifies empty planner stops without authorizing a retry', async () => {
+  for (const stopReason of ['done', 'refresh']) {
+    const h = harness({ planner: async function* () { yield output(stopReason + '\n'); yield finish } })
+    const value = await h.call({ op: 'task', app: 'Fixture', goal: 'Prepare the draft', mode: 'preview' })
+    assert.equal(value.status, 'preview')
+    assert.equal(value.stopReason, stopReason)
+    assert.deepEqual(value.trace, [])
+    assert.equal(value.metrics.dispatched, 0)
+    const feedback = JSON.parse(h.tool.output.render({}, value)[0].text).guidance
+    assert.match(feedback, /No steps planned/)
+    assert.ok(feedback.includes(stopReason))
+    assert.doesNotMatch(feedback, /pass mode=/)
+  }
+})
+
+test('observation timing counts prefetch, retry, expansion and capture separately without window data', async () => {
+  for (const raw of [true, false]) {
+    const h = harness({ raw })
+    const forward = h.d.call
+    let calls = 0
+    h.d.call = async (method, params, signal) => {
+      if (method === 'getState' && ++calls === 1) throw Error('AXError')
+      const value = await forward(method, params, signal)
+      return method === 'getState' ? { ...value, truncated: calls === 2 } : value
+    }
+    const { metrics } = await h.call({ op: 'observe', app: 'Fixture', vision: true })
+    assert.equal(metrics.axCalls, 3)
+    assert.equal(metrics.expandedCalls, 1)
+    assert.equal(metrics.retries, 1)
+    assert.ok(metrics.retryMs >= 60)
+    assert.ok(metrics.expandedMs <= metrics.axMs)
+    assert.ok(metrics.observeMs + 0.1 >= metrics.axMs + metrics.retryMs + metrics.screenshotMs + metrics.summarizeMs)
+    assert.ok(metrics.observeMs + metrics.connectMs <= metrics.totalMs + 0.1)
+    assert.ok(Object.values(metrics).every(n => n === null || Number.isFinite(n)))
+  }
 })

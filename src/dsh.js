@@ -162,8 +162,12 @@ export function createDriver(ctx, exec, route, retained = new Map()) {
           ',(method,params)=>tools.cua({method,params}))))'
         target = await program(code, 'Check desktop and select target', signal)
         if (target.first) {
-          stats.calls++
+          stats.calls += 1 + target.retries
           stats.observeMs += target.readMs
+          stats.axCalls += 1 + target.retries
+          stats.axMs += target.readMs - target.retryMs
+          stats.retries += target.retries
+          stats.retryMs += target.retryMs
         }
         stats.calls += op === 'status' ? 1 : op === 'apps' ? 2 :
           1 + Number(!request.retained) + Number(!windowId || op === 'windows')

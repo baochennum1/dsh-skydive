@@ -92,6 +92,10 @@ function feedback(result) {
   if (result.status === 'observed' && result.columns) {
     return 'Delimited table detected. For calculations or filtering call observe again on this source with table. Available operations in order: latest=[key,version], where=[[column,value],...], subtract=[left,right,newName], above=[column,"0"], sort=[column,"desc"]. Use exact headings and only the operations the user needs. Returns count, rows and sums. Do not calculate aggregates mentally.'
   }
+  if ((result.status === 'preview' || result.status === 'guide') && result.stopReason && !result.trace?.length) {
+    return 'No steps planned. No input was sent. Planner stopped at ' + result.stopReason +
+      '. Check the target and visible controls. Keep the preview read-only. Do not claim completion or retry in background.'
+  }
   if (result.status === 'preview' || result.status === 'guide') {
     return 'No input was sent. If the user authorized background execution, pass mode="background" explicitly. Keep any requested preview read-only.'
   }

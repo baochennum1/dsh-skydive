@@ -11,13 +11,18 @@ const transientRead = /NATIVE_ERROR|AXError|Accessibility read .*failed|AXFocuse
 
 // Reads are idempotent, so a transient accessibility failure can be retried.
 // Never apply this to input calls: a timed-out input may already have landed.
-export async function retryRead(read, signal, attempts = 3) {
+export async function retryRead(read, signal, attempts = 3, metrics) {
   for (let attempt = 0; ; attempt++) {
     try {
       return await read()
     } catch (error) {
       if (attempt >= attempts - 1 || !transientRead.test(error?.message ?? '')) throw error
+      const waiting = performance.now()
       await delay(80 * (attempt + 1), undefined, { signal })
+      if (metrics) {
+        metrics.retries++
+        metrics.retryMs += performance.now() - waiting
+      }
     }
   }
 }
@@ -225,29 +230,42 @@ export class Surface {
     let state = { appHandle, windowId, tree: '' }
     if (!screenOnly) {
       const details = { ...(mode === 'guide' && { details: true }), ...(this.args.includeMenus && { includeMenus: true }) }
-      if (this.target.first) {
-        state = this.target.first
-        delete this.target.first
-        if (state.truncated) {
-          this.expanded = true
-          state = await retryRead(() => this.call('getState', { appHandle, windowId, ...expandedLimits, ...details }), this.signal)
+      const readTree = () => retryRead(async () => {
+        const started = performance.now()
+        try {
+          return await this.call('getState', { appHandle, windowId,
+            ...(this.expanded ? expandedLimits : treeLimits), ...details })
+        } finally {
+          const elapsed = performance.now() - started
+          this.metrics.axCalls++
+          this.metrics.axMs += elapsed
+          if (this.expanded) {
+            this.metrics.expandedCalls++
+            this.metrics.expandedMs += elapsed
+          }
         }
-      } else {
-        state = await retryRead(() => this.call('getState', { appHandle, windowId,
-          ...(this.expanded ? expandedLimits : treeLimits), ...details }), this.signal)
-        if (state.truncated && !this.expanded) {
-          // Large web pages often exceed the small default tree. Retry once with
-          // a larger bound so exact-title operations can still be proven unique.
-          this.expanded = true
-          state = await retryRead(() => this.call('getState', { appHandle, windowId, ...expandedLimits, ...details }), this.signal)
-        }
+      }, this.signal, 3, this.metrics)
+      state = this.target.first ?? await readTree()
+      delete this.target.first
+      if (state.truncated && !this.expanded) {
+        this.expanded = true
+        state = await readTree()
       }
       if (state.appHandle !== appHandle || state.windowId !== windowId || !state.snapshotId) {
         throw new Error('Unexpected observation target')
       }
     }
-    const image = vision || screenOnly ? await retryRead(() => this.call('screenshot', { appHandle, windowId }), this.signal) : undefined
+    let image
+    if (vision || screenOnly) {
+      image = await retryRead(async () => {
+        const started = performance.now()
+        try { return await this.call('screenshot', { appHandle, windowId }) }
+        finally { this.metrics.screenshotMs += performance.now() - started }
+      }, this.signal, 3, this.metrics)
+    }
+    const processing = performance.now()
     const next = summarize(state, image)
+    this.metrics.summarizeMs += performance.now() - processing
     this.metrics.reads++
     this.metrics.observeMs += performance.now() - start
     if (this.view?.frame === next.frame) this.metrics.unchanged++
