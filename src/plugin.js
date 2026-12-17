@@ -10,7 +10,7 @@ import { metrics, report, validate } from './run.js'
 import { checkRename, parseTable, renameIndex, tableSchema } from './table.js'
 import { dialogHint } from './dialog.js'
 
-export const name = 'dsh-skydive'
+export const name = 'dsh-cua-turbo'
 export const inject = ['tools', 'agents']
 
 const string = description => ({ type: 'string', description })

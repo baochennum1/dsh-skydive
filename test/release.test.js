@@ -12,16 +12,25 @@ const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8'
 
 test('package identity, DSH patch and install instructions agree', () => {
   const manifest = JSON.parse(read('package.json'))
+  assert.equal(name, 'dsh-cua-turbo')
   assert.equal(manifest.name, name)
+  assert.match(read(manifest.dsh.bundle.patch), /id: cua-flow\b/)
+  for (const locale of ['zh', 'en']) {
+    assert.equal(JSON.parse(read('locale/' + locale + '.json')).meta.title, 'DSH CUA Turbo')
+  }
   assert.ok(read(manifest.dsh.bundle.patch).includes('name: ' + name))
   for (const file of ['README.md', 'docs/README.en.md', 'docs/installation.md']) {
     const cli = file === 'docs/installation.md' ? '"$DSH"' : 'dsh'
+    const guide = read(file)
+    assert.ok(guide.includes(name) && guide.includes('DSH CUA Turbo'))
+    assert.ok(guide.includes('archive="$(npm pack --silent)"'))
+    assert.doesNotMatch(guide, / add dsh-skydive\b/)
     for (const profile of ['desktop', 'web']) {
-      const command = `${cli} plugin --profile ${profile} add ${name}`
+      const command = `${cli} plugin --profile ${profile} add "$PWD/$archive"`
       assert.ok(read(file).split('\n').includes(command), `${file} missing ${command}`)
     }
   }
-  assert.ok(read('docs/installation.md').includes('npm ' + manifest.version))
+  assert.ok(read('docs/installation.md').includes('remove ' + name))
   assert.ok(!manifest.files.includes('bench'))
   assert.equal(manifest.publishConfig.registry, 'https://registry.npmjs.org/')
 })

@@ -32,7 +32,7 @@ final class Panel: NSObject, NSWindowDelegate {
 
     func show(_ info: [String: String]) {
         live = info["mode"] == "background"
-        window.title = "DSH Skydive  ·  " + (live ? "后台操作" : "仅预览")
+        window.title = "DSH CUA Turbo  ·  " + (live ? "后台操作" : "仅预览")
         window.delegate = self
         window.isReleasedWhenClosed = false
         window.hidesOnDeactivate = false

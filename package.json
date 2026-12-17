@@ -1,5 +1,5 @@
 {
-  "name": "dsh-skydive",
+  "name": "dsh-cua-turbo",
   "version": "0.3.0",
   "description": "Speed up computer use in DeepSeek Harness by streaming commands and batching actions in an authorized window.",
   "type": "module",
@@ -62,6 +62,8 @@
     "deepseek-harness",
     "dsh-plugin",
     "computer-use",
+    "cua",
+    "automation",
     "accessibility"
   ],
   "publishConfig": {

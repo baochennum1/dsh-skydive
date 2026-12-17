@@ -72,11 +72,12 @@ test('the npm archive contains the DSH bundle and self-contained user guides', t
 test('the README badge matches the package and both demos support reduced motion', () => {
   const { version } = JSON.parse(read('package.json'))
   const badge = read('docs/assets/npm.svg')
+  assert.match(read('docs/assets/wordmark.svg'), /DSH CUA Turbo/)
   assert.ok(badge.includes('>v' + version + '</text>'))
   for (const [lang, file] of [['zh', 'README.md'], ['en', 'docs/README.en.md']]) {
     const page = read(file)
     const demo = 'assets/rename.' + lang + '.svg'
-    assert.ok(page.includes('alt="npm v' + version + '"'))
+    assert.ok(page.includes('alt="src v' + version + '"'))
     assert.ok(page.includes(demo))
     const svg = read('docs/' + demo)
     assert.match(svg, /prefers-reduced-motion:\s*reduce/)

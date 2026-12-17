@@ -13,14 +13,14 @@ async function* hostStream(tools, request, signal) {
   const { image, ...observation } = request.observation
   const screenshotId = image?.attachmentId ?? image?.attachment?.attachmentId
   if (image && !screenshotId) throw Error('Missing DSH screenshot reference')
-  if (typeof tools.cua_flow !== 'function') throw Error('Enable SkyDive in this program or supply a chunk source')
+  if (typeof tools.cua_flow !== 'function') throw Error('Enable DSH CUA Turbo in this program or supply a chunk source')
   let cursor
   try {
     do {
       signal.throwIfAborted()
       const result = await tools.cua_flow({ op: 'ptc_plan', ...(cursor
         ? { frame: cursor } : { plan: JSON.stringify({ ...request, observation, screenshotId }) }) })
-      if (result?.status !== 'ptc-plan') throw Error('Update the SkyDive host to enable program planning')
+      if (result?.status !== 'ptc-plan') throw Error('Update the DSH CUA Turbo host to enable program planning')
       cursor = result.cursor
       signal.throwIfAborted()
       if (result.line !== undefined) yield { type: 'text-delta', index: 0, text: result.line + '\n' }

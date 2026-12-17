@@ -4,9 +4,11 @@
 
 ## 选择版本
 
+当前源码包名为 `dsh-cua-turbo`，插件列表中显示 **DSH CUA Turbo**。新包尚未发布到 npm，请按[从源码安装](#从源码安装)生成压缩包。旧包 `dsh-skydive` 不会自动升级到新包。
+
 已验证的环境为 macOS arm64、DeepSeek Harness 0.3.0-rc.2、Node.js 22。插件通过 DSH 内置的电脑操作服务工作，无额外 npm 运行依赖。先确认系统已允许 DSH 使用辅助功能。只有需要截图时才需要屏幕录制权限。
 
-| 功能 | npm 0.2.0 | npm 0.3.0 |
+| 旧包功能 | npm 0.2.0 | npm 0.3.0 |
 | --- | --- | --- |
 | 读取窗口、固定计划、流式规划 | 支持 | 支持 |
 | `apply` 表单、开关和逐行文档替换 | 支持 | 支持 |
@@ -19,16 +21,24 @@
 
 虚拟指针由 DSH 绘制。旧版插件即便没有 `pointerOverlay` 字段，宿主也可能已开启动画。
 
-## 从 npm 安装
+## 从源码安装
+
+在包含 `dsh-cua-turbo` 的源码根目录执行。第一条命令应输出 `dsh-cua-turbo`，如果输出旧名，请检查当前分支。
+
+```sh
+node -p "require('./package.json').name"
+npm test
+archive="$(npm pack --silent)"
+printf '%s\n' "$PWD/$archive"
+```
+
+**从旧版本迁移**　`dsh-cua-flow`、`dsh-skydive` 和 `dsh-cua-turbo` 都会注册同一个 `cua_flow` 工具。只在需要升级的配置中移除实际已安装的旧包，再安装新包。Desktop 可在插件管理器中操作。Web 用户可在设置好下方的 `DSH` 变量后执行 `"$DSH" plugin --profile web remove dsh-skydive`。工具调用和使用 `id: cua-flow` 的配置可以保留。手写的 `name: dsh-skydive` 需改为 `name: dsh-cua-turbo`。
 
 ### Desktop 应用内安装
 
 1. 在「插件」页打开「添加插件」旁的下拉菜单，选择「安装第三方插件」。
-2. 在「包名或地址」中输入 `dsh-skydive`，检查安装来源，点击「安装」。
-3. 看到「已安装」后点击「立即启用」，或在「已安装插件」中打开 SkyDive 开关。再确认「自动电脑操作」已启用。
-4. 新建会话，按下方步骤验证。首次操作应用时，核对授权提示里的应用名。可以在插件设置中管理应用权限。
-
-应用内安装和命令行安装任选其一。下面的退出要求仅适用于命令行管理 Desktop 配置。
+2. 选择上一步生成的 `.tgz` 压缩包，核对来源后安装。
+3. 启用 **DSH CUA Turbo** 和「自动电脑操作」，新建会话，按下方步骤验证。
 
 ## 命令行安装
 
@@ -42,23 +52,23 @@ DSH="$(command -v dsh || printf '%s' '/Applications/DeepSeek Harness.app/Content
 
 ### 2. 选择使用的客户端
 
-在 DSH 0.3.0-rc.2 中，`plugin` 必须指定 `--profile`。只写包名即可安装 npm 最新发布版。两个配置相互独立。
+在 DSH 0.3.0-rc.2 中，`plugin` 必须指定 `--profile`。压缩包路径由前面的打包命令生成，请在同一终端和目录里执行。两个配置相互独立。
 
 **DSH Desktop** 先打开一次桌面应用初始化配置，随后用 ⌘Q 完全退出。只关闭窗口可能会留下后台进程。详见 [Desktop 官方说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/desktop/README.zh.md)。
 
 ```sh
-"$DSH" plugin --profile desktop add dsh-skydive
+"$DSH" plugin --profile desktop add "$PWD/$archive"
 ```
 
 **DSH Web**
 
 ```sh
-"$DSH" plugin --profile web add dsh-skydive
+"$DSH" plugin --profile web add "$PWD/$archive"
 ```
 
 ### 3. 验证加载
 
-命令行安装后重新打开对应的 DSH。确认 SkyDive 和「自动电脑操作」均已启用。新建会话，发送下面这句话。
+命令行安装后重新打开对应的 DSH。确认 DSH CUA Turbo 和「自动电脑操作」均已启用。新建会话，发送下面这句话。
 
 > 用 cua_flow 调用 status。只告诉我桌面是否锁定、有哪些可用操作和当前调用通道。不可用时立即停止。不要打开应用、执行输入、调用终端或访问文件。
 
@@ -71,29 +81,6 @@ Web 用户还可以检查配置。
 ```sh
 "$DSH" web --dump-config | grep -A2 'id: cua-flow'
 ```
-
-## 从源码安装
-
-已有源码时直接在仓库根目录运行最后三条命令。压缩包内的版本号可能与发布版相同，复现问题时请附上 `git rev-parse --short HEAD` 的输出。
-
-```sh
-git clone https://github.com/howtomakeaname/dsh-skydive.git
-cd dsh-skydive
-npm test
-archive="$(npm pack --silent)"
-printf '%s\n' "$PWD/$archive"
-```
-
-切换版本前先移除同一配置里的旧包。旧包名 `dsh-cua-flow` 和新包名 `dsh-skydive` 都会注册 `cua_flow`。
-
-Desktop 用户可在插件管理器中选择上一步打印的压缩包。也可完全退出桌面应用后使用第一条命令。Web 用户只执行第二条。
-
-```sh
-"$DSH" plugin --profile desktop add "$PWD/$archive"
-"$DSH" plugin --profile web add "$PWD/$archive"
-```
-
-重启对应客户端，按上面的步骤验证加载。
 
 ## 常见问题
 
@@ -112,5 +99,5 @@ Desktop 用户可在插件管理器中选择上一步打印的压缩包。也可
 Web 用户在同一个终端执行下列命令，再重启 Web。若启动时使用过 `--patch`，同时去掉对应参数。Desktop 用户在桌面插件管理器中移除插件。
 
 ```sh
-"$DSH" plugin --profile web remove dsh-skydive
+"$DSH" plugin --profile web remove dsh-cua-turbo
 ```

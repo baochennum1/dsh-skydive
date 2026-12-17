@@ -24,7 +24,7 @@ PLIST
 codesign --force --sign - "$FLOW_FIXTURE"
 "$cli" plugin --profile headless add "${FLOW_PACKAGE:-$root}"
 "$cli" headless --dump-config > "$work/composed.yml"
-grep 'name: dsh-skydive' "$work/composed.yml"
+grep 'name: dsh-cua-turbo' "$work/composed.yml"
 cat > "$work/bench.yml" <<EOF2
 - id: headless-runner
   disabled: true
