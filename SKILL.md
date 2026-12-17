@@ -5,6 +5,11 @@ Computer Use is unavailable, access is denied or the effect of an input is unkno
 Never substitute shell commands, scripts, debugging interfaces or direct file access.
 Do not restart the application or change its data directory to verify a UI action.
 
+App access and task approval do not authorize deletion, payment, sharing or other
+sensitive steps. Wait for the person to review each protected action in the host.
+Never answer a prompt, call ptc_review directly, change tools or retry to bypass a
+decision. If review fails, stop and report which earlier steps already ran.
+
 In a DSH program, initialize the bridge returned by tools.cua_flow({op:"status"}).
 Use flow with the same arguments. Tasks use the host planner. Never call
 ptc_plan manually. An empty preview trace is not a completion receipt. Report
