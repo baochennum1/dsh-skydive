@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { compact, eligible, restore } from './single.js'
 import { report, run } from './run.js'
-import { treeLimits } from './surface.js'
+import { treeLimits, expandedLimits } from './surface.js'
 import { plannerGrammar } from './commands.js'
 import { connect } from './connection.js'
 
@@ -95,7 +95,7 @@ export function createDriver(ctx, exec, route, retained = new Map()) {
     try { return JSON.parse(value.logs.join('')) } catch { throw new Error('Invalid CUA program output') }
   }
 
-  async function call(method, params, signal) {
+  async function call(method, params, signal, stats) {
     const request = { method, params }
     const screenshot = method === 'screenshot'
     if (raw) {
@@ -103,6 +103,15 @@ export function createDriver(ctx, exec, route, retained = new Map()) {
       return screenshot ? imageBlock(content) : value
     }
     const expression = 'await tools.cua(' + literal(request) + ')'
+    if (method === 'getState' && stats) {
+      // Keep program startup, delivery and JSON overhead distinct from the
+      // nested desktop tool call. No clock synchronization is required.
+      const code = '{const t=performance.now();const state=' + expression +
+        ';inspect(JSON.stringify({state,ms:performance.now()-t}))}'
+      const { state, ms } = await program(code, 'Computer use · getState', signal)
+      stats.axToolMs = (stats.axToolMs ?? 0) + ms
+      return state
+    }
     const code = screenshot ? 'inspect(' + expression + ')' : 'inspect(JSON.stringify(' + expression + '))'
     return program(code, 'Computer use · ' + method, signal, screenshot)
   }
@@ -154,14 +163,25 @@ export function createDriver(ctx, exec, route, retained = new Map()) {
         })
       } else {
         // Keep capability, selection and the first read in one PTC evaluation.
-        if (!screenOnly && (op === 'observe' || op === 'watch' || (op === 'act' && !reuseMs))) {
-          request.read = mode === 'guide' ? { ...treeLimits, details: true } : treeLimits
+        // Live tasks can require approval. Their first observation must stay
+        // after the prompt. A read-only task can share the selection round trip.
+        const preview = op === 'task' && (mode == null || mode === 'preview' || mode === 'guide')
+        if (!screenOnly && (preview || op === 'observe' || op === 'watch' || (op === 'act' && !reuseMs))) {
+          const large = !includeMenus && this.snapshot?.needsLargeRead?.({ appHandle: request.retained, windowId })
+          const limits = large ? expandedLimits : treeLimits
+          request.read = mode === 'guide' ? { ...limits, details: true } : limits
           if (includeMenus) request.read = { ...request.read, includeMenus: true }
         }
         const code = 'inspect(JSON.stringify(await (' + connect.toString() + ')(' + literal(request) +
           ',(method,params)=>tools.cua({method,params}))))'
         target = await program(code, 'Check desktop and select target', signal)
         if (target.first) {
+          target.expanded = request.read.maxElements === expandedLimits.maxElements
+          if (target.expanded) {
+            stats.expandedCalls += 1 + target.retries
+            stats.expandedMs += target.readMs - target.retryMs
+          }
+          stats.axToolMs = (stats.axToolMs ?? 0) + target.readMs - target.retryMs
           stats.calls += 1 + target.retries
           stats.observeMs += target.readMs
           stats.axCalls += 1 + target.retries

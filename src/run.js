@@ -108,7 +108,7 @@ export async function run(args, driver, signal, stats = metrics()) {
   const call = async (method, params = {}) => {
     signal.throwIfAborted()
     stats.calls++
-    const result = await driver.call(method, params, signal)
+    const result = await driver.call(method, params, signal, stats)
     signal.throwIfAborted()
     return result
   }
@@ -135,6 +135,7 @@ export async function run(args, driver, signal, stats = metrics()) {
   if (target.windows) return finish({ windows: target.windows, status: args.op === 'windows' ? 'listed' : 'select-window' })
   const { windowId } = target
   const surface = new Surface(call, target, signal, stats, args)
+  surface.expanded = target.first ? target.expanded : !args.includeMenus && driver.snapshot?.needsLargeRead?.(target)
   let lastButton, savedText, dialog, edits
   const completed = []
   const readback = (view, prior) => {
@@ -165,6 +166,7 @@ export async function run(args, driver, signal, stats = metrics()) {
         driver.guard.key = saveKey(savedText)
       }
     }
+    if (surface.expanded && !args.includeMenus && !args.screenOnly) driver.snapshot?.rememberSize?.(target)
     if (!surface.dirty && status !== 'stale' && !args.includeMenus) driver.snapshot?.put(target, surface.view)
     return finish({ status, windowId, ...(completed.length && { completed }), ...observed })
   }

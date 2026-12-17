@@ -576,3 +576,44 @@ test('observation timing counts prefetch, retry, expansion and capture separatel
     assert.ok(Object.values(metrics).every(n => n === null || Number.isFinite(n)))
   }
 })
+
+test('one program round trip for a preview, but a live task reads only after approval', async () => {
+  const opts = { planner: async function* () { yield output('find Increment\ndone\n'); yield finish } }
+  const request = { op: 'task', app: 'Fixture', goal: 'Increment exactly once' }
+  const preview = harness(opts)
+  const result = await preview.call(request)
+  assert.equal(result.metrics.axCalls, 1)
+  assert.ok(Number.isFinite(result.metrics.axToolMs))
+  assert.equal(preview.programs.length, 1)
+  assert.equal(result.metrics.dispatched, 0)
+  const live = harness(opts)
+  delete live.services.userQuestions
+  assert.equal((await live.call({ ...request, mode: 'background' })).reason, 'ACCESS_DENIED')
+  assert.ok(!live.d.calls.some(c => c.method === 'getState'))
+})
+
+for (const raw of [false, true]) {
+  test('large preview hints save a traversal without retaining the old tree, raw=' + raw, async () => {
+    const sizes = []
+    const h = harness({ raw, planner: async function* () { yield output('done'); yield finish } })
+    const forward = h.d.call
+    h.d.call = async (method, params, signal) => {
+      const state = await forward(method, params, signal)
+      if (method !== 'getState') return state
+      sizes.push(params.maxElements)
+      return { ...state, windowId: params.windowId, truncated: params.maxElements < 4000 }
+    }
+    const args = { op: 'task', app: 'Fixture', windowId: 'main', goal: 'Review the visible fields' }
+    const one = await h.call(args)
+    assert.equal(one.metrics.axCalls, 2)
+    assert.equal(one.metrics.expandedCalls, 1)
+    h.d.tree += '\nUpdated label'
+    const two = await h.call(args)
+    assert.equal(two.metrics.axCalls, 1)
+    assert.equal(two.metrics.expandedCalls, 1)
+    assert.match(two.tree, /Updated label/)
+    assert.notEqual(one.frame, two.frame)
+    await h.call({ ...args, windowId: 'other' })
+    assert.deepEqual(sizes, [1200, 4000, 4000, 1200, 4000])
+  })
+}
