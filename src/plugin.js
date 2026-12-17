@@ -34,7 +34,7 @@ const parameters = {
     rounds: { type: 'integer', description: 'task planner bursts, 1..12, default 3. refresh continues after a changed frame; until is optional.' },
     reuseMs: { type: 'integer', description: 'Opt in to one recent AX frame for a single find/invoke. Requires matching frame and windowId, max 500 ms.' },
     screenOnly: { type: 'boolean', description: 'Screenshot without reading AX. For canvas observation, pointer input and frame change detection only.' },
-    vision: { type: 'boolean', description: 'Include a DSH window screenshot. Off by default.' },
+    vision: { type: 'boolean', description: 'true adds a DSH window screenshot. false keeps AX only. Omit for automatic screenshot fallback in unfiltered model tasks with missing or incomplete controls.' },
   },
 }
 
@@ -182,7 +182,7 @@ export function apply(ctx, config = {}) {
       if (exec.parent && ctx.tools.get('run_code', agent)) {
         if (panel) throw new Error('Use the voice panel from the standard preset')
         const url = JSON.stringify(new URL('./ptc.js', import.meta.url).href)
-        return { status: 'ptc', instruction: 'Initialize in run_code, then call await flow(args). Text tasks use the current DSH model. No input was dispatched. ' +
+        return { status: 'ptc', instruction: 'Initialize in run_code, then call await flow(args). Tasks use the DSH planner. Omit vision for automatic AX and image selection, set false for AX only. No input was dispatched. ' +
           'For preview diagnostics inspect only {status,stopReason,stepCount,metrics} from the result. stepCount is the number of planned steps, including zero. Report directly without further calls or reading source files.',
           code: 'var { connectFlow } = await import(' + url + '); var flow = connectFlow(() => tools)' }
       }

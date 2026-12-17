@@ -37,9 +37,10 @@ export function planner(ctx, agent, route) {
     const { image, ...state } = observation
     const content = [{ type: 'text', text: JSON.stringify({ goal, until, previous, state }) }]
     if (image) content.push(image)
+    const visual = 'If a target is only visible in the screenshot, use click X Y at its center in window thousandths (0..999), origin top left. Never invent a control ID or use find for a purely visual target. Use refresh after the click if another view is needed.'
     yield* llm.stream({ provider: selected.provider, model: selected.model, maxTokens: 1024,
       ...(selected.reasoningEffort && { reasoningEffort: selected.reasoningEffort }),
-      messages: [{ role: 'user', content }], system, sessionId: agent.session.id, signal })
+      messages: [{ role: 'user', content }], system: image ? system + '\n' + visual : system, sessionId: agent.session.id, signal })
   }
 }
 

@@ -78,7 +78,8 @@ export function validate(args) {
 export function metrics() {
   return { calls: 0, reads: 0, reused: 0, unchanged: 0, dispatched: 0, rounds: 0,
     firstInputMs: null, connectMs: 0, observeMs: 0, axMs: 0, axCalls: 0, expandedMs: 0,
-    expandedCalls: 0, retryMs: 0, retries: 0, screenshotMs: 0, summarizeMs: 0, modelWaitMs: 0, approvalMs: 0, inputMs: 0, totalMs: 0 }
+    expandedCalls: 0, retryMs: 0, retries: 0, screenshotMs: 0, screenshotCalls: 0,
+    autoScreenshots: 0, summarizeMs: 0, modelWaitMs: 0, approvalMs: 0, inputMs: 0, totalMs: 0 }
 }
 
 export function report(stats) {
@@ -186,6 +187,10 @@ export async function run(args, driver, signal, stats = metrics()) {
   const form = args.op === 'task' && !instant && formGoal(args.goal)
   const steps = args.op === 'act' ? parsePlan(args.plan) : instant ? [instant] : form || null
   const planner = args.op === 'task' && !steps
+  // Preserve explicitly scoped AX reads and static actions. Only a planner
+  // may add an image, never a filtered query or a frame-bound operation.
+  surface.autoVision = planner && args.vision === undefined && !args.screenOnly && !args.query && !args.frame &&
+    target.caps?.permissions?.screenRecording !== false && (target.caps?.methods?.includes('screenshot') ?? true)
   const maxRounds = args.rounds ?? (planner ? 3 : 1)
   // Authorize the scope first. Capture after any interaction with the approval UI.
   if (args.op === 'task' && !instant && live) {

@@ -217,6 +217,21 @@ export function resolve(step, view, target, mode) {
   return { op, approval, label: row?.slice(0, 240) ?? '', marker: mode === 'guide' ? marker(step, row, view.bounds) : null }
 }
 
+// Window chrome alone is not evidence that an app exposes its content.
+// Reevaluate after every read so a canvas can turn back into a normal form.
+function needsPixels(state) {
+  if (secure.test(state.tree)) return false
+  if (state.truncated || state.hasUnreadableElements) return true
+  let hasContent = false
+  for (const row of state.tree.split('\n')) {
+    if (/\bAXCanvas\b/.test(row)) return true
+    if (/\bsubrole=AX(?:Close|FullScreen|Zoom|Minimize)Button\b/.test(row)) continue
+    if (/\bAX(?:Button|TextField|TextArea|ComboBox|CheckBox|RadioButton|Slider|Cell|Link|PopUpButton|MenuButton|Row|List|TabGroup|Switch|Stepper|SearchField)\b/.test(row) ||
+        /\bAX(?:Heading|StaticText)\b.*"[^"]+"/.test(row)) hasContent = true
+  }
+  return !hasContent
+}
+
 // A surface never outlives a single bounded execution.
 export class Surface {
   constructor(call, target, signal, metrics, args) {
@@ -256,9 +271,12 @@ export class Surface {
       }
     }
     let image
-    if (vision || screenOnly) {
+    const automatic = this.autoVision && needsPixels(state)
+    if (vision || screenOnly || automatic) {
+      if (automatic) this.metrics.autoScreenshots++
       image = await retryRead(async () => {
         const started = performance.now()
+        this.metrics.screenshotCalls++
         try { return await this.call('screenshot', { appHandle, windowId }) }
         finally { this.metrics.screenshotMs += performance.now() - started }
       }, this.signal, 3, this.metrics)

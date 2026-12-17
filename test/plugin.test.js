@@ -626,3 +626,52 @@ for (const raw of [false, true]) {
     assert.deepEqual(sizes, [1200, 4000, 4000, 1200, 4000, 1200, 4000])
   })
 }
+
+for (const raw of [true, false]) {
+  test('adaptive tasks add pixels only when needed and honor scoped reads, raw=' + raw, async () => {
+    const h = harness({ raw, planner: async function* () { yield output('done\n'); yield finish } })
+    h.d.caps.methods.push('screenshot')
+    const request = { op: 'task', app: 'Fixture', goal: 'Review the current selection' }
+    const check = async (options, count, auto) => {
+      const res = await h.call({ ...request, ...options })
+      assert.equal(res.metrics.dispatched, 0)
+      assert.equal(res.metrics.screenshotCalls, count)
+      assert.equal(res.metrics.autoScreenshots, auto)
+      assert.equal(h.requests.at(-1).messages[0].content.length, 1 + count)
+      return res
+    }
+    await check({}, 0, 0)
+    await check({ vision: true }, 1, 0)
+    h.d.tree = '- [1] AXWindow "Fixture"\n- [2] AXButton subrole=AXCloseButton'
+    await check({}, 1, 1)
+    await check({ vision: false }, 0, 0)
+    await check({ query: 'AXWindow' }, 0, 0)
+    assert.equal((await check({ screenOnly: true }, 1, 0)).metrics.axCalls, 0)
+    assert.equal((await h.call({ op: 'observe', app: 'Fixture' })).metrics.screenshotCalls, 0)
+    h.d.tree = '- [1] AXCanvas\n- [2] AXSecureTextField focused'
+    await check({}, 0, 0)
+    h.d.tree = '- [1] AXCanvas\n- [2] AXButton "Home"'
+    await check({}, 1, 1)
+    h.d.caps.permissions = { screenRecording: false }
+    await check({}, 0, 0)
+  })
+}
+
+test('auto switches back from pixels to AX on the next model round', async () => {
+  const h = harness({ planner: async function* ({ messages }) {
+    yield output(messages[0].content.length === 2 ? 'click 200 300\nrefresh\n' : 'done\n')
+    yield finish
+  } })
+  h.d.caps.methods.push('screenshot')
+  h.d.tree = '- AXWindow "Board"'
+  const call = h.d.call
+  h.d.call = async (method, params, signal) => {
+    if (method === 'click') h.d.tree = '- [1] AXButton "Close"'
+    return call(method, params, signal)
+  }
+  const res = await h.call({ op: 'task', app: 'Fixture', goal: 'Inspect the marker', mode: 'background' })
+  assert.deepEqual(h.requests.map(r => r.messages[0].content.length), [2, 1])
+  assert.equal(res.metrics.dispatched, 1)
+  assert.equal(res.metrics.rounds, 2)
+  assert.equal(h.questions.length, 2)
+})
