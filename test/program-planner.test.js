@@ -15,6 +15,7 @@ function program(stream) {
     inject() {},
     effect(setup) { disposers.push(setup()) },
     get(key) {
+      if (key === 'userQuestions') return bindings.userQuestions
       if (key === 'llm') return { stream(options) { requests.push(options); return stream(options) } }
     },
     tools: {
@@ -25,7 +26,7 @@ function program(stream) {
   apply(ctx)
   const invoke = (args, params = exec) => bindings.cua_flow.execute(args, params)
   const tools = { cua: ({ method, params }) => d.call(method, params, exec.signal), cua_flow: invoke }
-  return { d, tools, events, invoke, exec, controller, requests, flow: connectFlow(() => tools) }
+  return { d, tools, events, invoke, exec, controller, requests, bindings, flow: connectFlow(() => tools) }
 }
 
 test('Deep PTC previews use the selected host stream, including fragmented lines and a final tail', async () => {
@@ -68,7 +69,8 @@ test('no live planning before approval and no wait for the rest of a verified pl
   const live = { ...task, mode: 'background', until: 'Count 1' }
   await assert.rejects(p.flow(live), /denied/)
   assert.equal(p.requests.length, 0)
-  p.tools.ask_user_question = async () => ({ answers: [{ id: 'flow-review', selected: ['Allow once'] }] })
+  p.events['agent/turn-stopping']({ agent: p.exec.agent })
+  p.bindings.userQuestions = { ask: async ({ questions: [q] }) => ({ answers: [{ id: q.id, selected: [q.intent.approve] }] }) }
   assert.equal((await p.flow(live)).status, 'matched')
   assert.equal(continued, false)
   assert.equal(p.requests[0].signal.aborted, true)

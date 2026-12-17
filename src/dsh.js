@@ -1,3 +1,4 @@
+import { ask } from './approval.js'
 import { randomUUID } from 'node:crypto'
 import { compact, eligible, restore } from './single.js'
 import { report, run } from './run.js'
@@ -44,20 +45,6 @@ export function planner(ctx, agent, route) {
       messages: [{ role: 'user', content }], system: [system, image ? visual : allowImageRequest ? askImage : ''].filter(Boolean).join('\n'),
       sessionId: agent.session.id, signal })
   }
-}
-
-export async function ask(ctx, agent, detail, signal) {
-  const service = ctx.get('userQuestions')
-  if (!service) return false
-  const id = 'cua-flow-' + randomUUID()
-  const approve = 'Allow once', reject = 'Deny'
-  const answer = await service.ask({ agent, signal, questions: [{
-    id, question: detail.goal ? 'Run a streamed task in this window?' : 'Allow this desktop action?',
-    detail: JSON.stringify(detail), options: [{ label: approve }, { label: reject }],
-    intent: { kind: 'approval', approve, reject, subject: { name: detail.app } },
-  }] })
-  const row = answer?.answers?.find(item => item.id === id)
-  return !row?.custom?.trim() && row?.selected?.length === 1 && row.selected[0] === approve
 }
 
 // Values cannot terminate a literal or introduce object-initializer semantics (__proto__).

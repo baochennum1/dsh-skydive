@@ -57,3 +57,23 @@ test('frame stream locks the selected window, suppresses repeats and stops pulli
   await assert.rejects(flow.frames({ ...target, plan: 'invoke 1' }).next(), /read-only/)
   await assert.rejects(flow.frames(target, { maxFrames: 120 }).next(), /limits/)
 })
+
+test('a program cannot substitute a chat reply or a previous approval for the host review', async () => {
+  const d = fixture()
+  const tools = {
+    cua: ({ method, params }) => d.call(method, params, AbortSignal.timeout(3000)),
+    ask_user_question: async () => assert.fail('must not ask a chat question for a protected action'),
+  }
+  const flow = connectFlow(() => tools)
+  const args = { op: 'act', app: 'Fixture', mode: 'background', plan: 'key delete' }
+  await assert.rejects(flow(args), /denied/)
+  let ticket
+  tools.cua_flow = async payload => {
+    assert.equal(payload.op, 'ptc_review')
+    ticket ??= payload.frame
+    return { status: 'ptc-approved', frame: ticket }
+  }
+  await flow(args)
+  await assert.rejects(flow(args), /denied/)
+  assert.equal(d.calls.filter(c => c.method === 'pressKey').length, 1)
+})

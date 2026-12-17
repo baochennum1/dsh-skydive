@@ -1,4 +1,5 @@
 // For DSH program presets. Always resolve bindings from the active run_code call.
+import { askInProgram } from './approval.js'
 import { connect } from './connection.js'
 import { run, validate } from './run.js'
 import { compile } from './workflow.js'
@@ -53,16 +54,7 @@ export function connectFlow(getTools, plan) {
       if (target.appHandle) handles.set(app, target.appHandle)
       return target
     },
-    async approve(detail, signal) {
-      const ask = getTools().ask_user_question
-      if (!ask) return false
-      const { answers } = await ask({ questions: [{ id: 'flow-review',
-        question: 'Allow this desktop operation once? ' + JSON.stringify(detail),
-        options: [{ label: 'Deny' }, { label: 'Allow once' }] }] })
-      signal.throwIfAborted()
-      const row = answers?.find(r => r.id === 'flow-review')
-      return !row?.custom?.trim() && row?.selected?.length === 1 && row.selected[0] === 'Allow once'
-    },
+    approve: (detail, signal) => askInProgram(getTools(), detail, signal),
     plan: plan ?? ((request, signal) => hostStream(getTools(), request, signal)),
   }
   async function flow(args) {

@@ -675,3 +675,63 @@ test('auto switches back from pixels to AX on the next model round', async () =>
   assert.equal(res.metrics.rounds, 2)
   assert.equal(h.questions.length, 2)
 })
+
+test('a cached single invoke hands risk review back to the host before dispatch', async () => {
+  for (const raw of [false, true]) {
+    const h = harness({ raw })
+    h.d.tree += '\n- [4] AXButton "移到废纸篓"'
+    const { frame } = await h.call({ op: 'observe', app: 'Fixture' })
+    const result = await h.call({ op: 'act', app: 'Fixture', mode: 'background', windowId: 'main',
+      frame, reuseMs: 500, plan: 'invoke 4' })
+    assert.equal(result.metrics.dispatched, 1)
+    assert.equal(h.questions.length, 1)
+    const [q] = h.questions
+    assert.equal(q.intent.kind, 'approval')
+    assert.equal(q.intent.remember, undefined)
+    assert.equal(q.options[0].label, q.intent.reject)
+    assert.match(q.question, /删除.*\nFixture.*main\n.*移到废纸篓/)
+    assert.equal(h.d.calls.filter(c => c.method === 'invoke').length, 1)
+  }
+})
+
+test('only an explicit fresh answer authorizes a step, even when approval UI fails', async () => {
+  for (const failure of ['stale', 'closing', 'mixed', 'custom', 'duplicate', 'empty', 'wrong']) {
+    const h = harness()
+    const ids = []
+    h.services.userQuestions.ask = async ({ questions: [q] }) => {
+      ids.push(q.id)
+      const answer = { id: q.id, selected: [q.intent.approve] }
+      if (ids.length === 1) return { answers: [answer] }
+      if (failure === 'closing') throw Error('Dialog closed')
+      if (failure === 'stale') answer.id = ids[0]
+      if (failure === 'mixed') answer.selected.push(q.intent.reject)
+      if (failure === 'custom') answer.custom = 'yes'
+      if (failure === 'empty') return undefined
+      if (failure === 'wrong') answer.selected = ['Allow always']
+      return { answers: failure === 'duplicate' ? [answer, answer] : [answer] }
+    }
+    const r = await h.call({ op: 'act', app: 'Fixture', mode: 'background', plan: 'key delete\nkey delete\nfind Increment' })
+    assert.equal(new Set(ids).size, 2)
+    assert.equal(r.reason, 'ACCESS_DENIED')
+    assert.equal(r.metrics.dispatched, 1)
+    assert.match(h.listeners.guard({ agent: h.agent }), /已停止/)
+    assert.deepEqual(h.d.calls.filter(c => h.d.caps.methods.includes(c.method)).map(c => c.method), ['pressKey'])
+  }
+})
+
+test('review excludes editable contents and a late answer after cancellation sends nothing', async () => {
+  const h = harness()
+  h.d.tree += '\n- [7] AXTextField valueWritable=true "Password" = "existing private value"'
+  const stop = new AbortController()
+  let question
+  h.services.userQuestions.ask = async ({ questions: [q] }) => {
+    question = q
+    stop.abort()
+    return { answers: [{ id: q.id, selected: [q.intent.approve] }] }
+  }
+  await assert.rejects(h.call({ op: 'act', app: 'Fixture', mode: 'background',
+    plan: 'set 7 new private value' }, { signal: stop.signal }), /abort/i)
+  assert.ok(question)
+  assert.doesNotMatch(JSON.stringify(question), /private value/)
+  assert.equal(h.d.calls.filter(c => c.method === 'setValue').length, 0)
+})

@@ -9,9 +9,25 @@ export const inject = ['tools', 'agents', 'llm', 'agentDefaultModel', 'attachmen
 
 export function apply(ctx) {
   const desktop = fixture()
-  let image
+  let image, reviewing
+  const reviews = []
+  ctx.on('user-questions/request', (request, next) => {
+    if (!reviewing || request.agent !== reviewing) return next()
+    const [q] = request.questions
+    assert.equal(request.questions.length, 1)
+    assert.equal(request.wait, undefined)
+    assert.equal(q.intent.kind, 'approval')
+    assert.equal(q.intent.remember, undefined)
+    assert.equal(q.intent.subject.name, 'Fixture')
+    assert.equal(q.options[0].label, q.intent.reject)
+    assert.match(q.question, /删除/)
+    assert.match(q.id, /^cua-flow-action-/)
+    assert.ok(!reviews.includes(q.id))
+    reviews.push(q.id)
+    return { answers: [{ id: q.id, selected: [reviews.length === 1 ? q.intent.approve : q.intent.reject] }] }
+  }, { global: true })
   ctx.tools.register({
-    name: 'cua', description: 'In-memory read-only fixture.',
+    name: 'cua', description: 'In-memory approval fixture.',
     parameters: { type: 'object', properties: { method: { type: 'string' }, params: { type: 'object' } } },
     output: { schema: {}, render: ({ method }) => method === 'screenshot'
       ? [{ type: 'image', attachment: image }] : [{ type: 'text', text: 'ok' }] },
@@ -21,6 +37,11 @@ export function apply(ctx) {
         const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
         image = await ctx.attachments.saveImage({ data: Buffer.from(pixel, 'base64'), mediaType: 'image/png' })
         return { attachment: image }
+      }
+      if (method === 'pressKey') {
+        assert.equal(reviews.length, 1)
+        assert.equal(params.key, 'delete')
+        return desktop.call(method, params, exec.signal)
       }
       assert.ok(['getCapabilities', 'getApp', 'listWindows', 'getState'].includes(method))
       return desktop.call(method, params, exec.signal)
@@ -65,6 +86,18 @@ inspect(JSON.stringify({status:preview.status, stop:preview.stopReason,
       assert.equal(requests[0].model, agent.model.current().model)
       assert.equal(requests[0].signal.aborted, true)
       assert.equal(desktop.calls.filter(c => c.method === 'getState').length, 2)
+      reviewing = agent
+      const attempt = `try {
+        await flow({op:'act',app:'Fixture',mode:'background',plan:'key delete\\nkey delete\\nfind Increment'})
+        inspect('unexpected')
+      } catch (error) { inspect(error.message) }`
+      const run = await ctx.tools.execute({ agent, signal: AbortSignal.timeout(10000),
+        calls: [{ type: 'tool-call', id: randomUUID(), name: 'run_code',
+          arguments: JSON.stringify({ code: attempt, description: 'Verify per-action consent in memory' }) }] })
+      assert.equal(run.results[0].result.isError, false, run.results[0].result.error?.message)
+      assert.match(run.results[0].result.value.logs.join(''), /Approval denied/)
+      assert.equal(reviews.length, 2)
+      assert.deepEqual(desktop.calls.filter(c => desktop.caps.methods.includes(c.method)).map(c => c.method), ['pressKey'])
     } finally {
       await owner.dispose()
     }
