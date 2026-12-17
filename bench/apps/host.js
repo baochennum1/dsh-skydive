@@ -45,7 +45,7 @@ export async function waitForSetup(label, probe, { timeoutMs = 10000, intervalMs
     } catch (e) {
       if (!isTransientSetupError(e)) throw e
       lastError = e
-      if (debugSetup) console.log('SETUP retry ' + label + ': ' + e.message)
+      if (debugSetup) console.log('SETUP retry ' + label + ' attempt ' + attempt)
     }
     if (performance.now() >= deadline) break
     await delay(intervalMs)

@@ -45,7 +45,10 @@ test('the release suite retains all pairs, including incomplete attempts', () =>
   const lines = ['ROUTE {"suite":"release","repetitions":1}']
   for (const task of ['form', 'prefs', 'lookup', 'route', 'keep', 'review']) {
     for (const group of ['builtin', 'flow']) {
-      lines.push('TRIAL ' + JSON.stringify({ group, task, pair: 1, tools: [], success: task !== 'keep' || group === 'flow' }))
+      const row = { group, task, pair: 1, tools: [group === 'flow' ? 'cua_flow' : 'cua_run_code'],
+        inputs: ['invoke'], firstMs: 12, totalMs: 24, end: 'completed' }
+      const state = { correct: task !== 'keep' || group === 'flow', attempts: 1, mistakes: 0 }
+      lines.push('TRIAL ' + JSON.stringify({ ...row, ...score(row, state) }))
     }
   }
   const data = report(lines.join('\n'))
@@ -135,4 +138,41 @@ test('office reports record workflow types, count pointer events and distinguish
   assert.equal(stats.pointerEvents, 8)
   assert.equal(stats.interruptions, 1)
   assert.ok(!JSON.stringify(row).includes('private'))
+})
+
+test('reports reject impossible times and success claims contradicted by the trial', () => {
+  const base = { task: 'todos', group: 'flow', pair: 1, tools: ['cua_flow'], end: 'completed',
+    firstMs: 100, totalMs: 200, inputs: ['invoke'], attempts: 1, mistakes: 0,
+    correct: true, success: true, adherent: true }
+  const run = (change = {}, route = {}) => report([
+    'ROUTE ' + JSON.stringify({ tasks: ['todos'], groups: ['flow'], repetitions: 1, ...route }),
+    'TRIAL ' + JSON.stringify({ ...base, ...change }),
+  ].join('\n'))
+  assert.equal(run().all.flow.successes, 1)
+  for (const change of [{ firstMs: null }, { firstMs: -2 }, { totalMs: 90 }, { firstReceiptMs: 80 },
+    { tools: ['cua_run_code'] }, { firstMs: null, inputs: [] }, { mistakes: 1 }, { attempts: 2 },
+    { correct: 'true' }, { correct: false }, { evidence: { correct: false } }, { end: 'aborted' },
+    { interruption: 'locked' }, { requiredSaves: 1, completed: 0, required: 1 }]) {
+    assert.throws(() => run(change), /invalid/)
+  }
+  assert.throws(() => run({}, { repetitions: 0 }), /repetitions/)
+  assert.throws(() => run({}, { tasks: ['todos', 'todos'] }), /duplicate tasks/)
+})
+
+test('debug logging omits tool arguments and result text', async t => {
+  const before = process.env.FLOW_DEBUG
+  t.after(() => {
+    if (before === undefined) delete process.env.FLOW_DEBUG
+    else process.env.FLOW_DEBUG = before
+  })
+  process.env.FLOW_DEBUG = '1'
+  const { measure: instrument } = await import('../bench/online/measure.js?debug')
+  const handlers = {}, session = {}, row = { tools: [], ops: [], inputs: [] }
+  const messages = []
+  t.mock.method(console, 'log', (...args) => messages.push(args))
+  instrument({ on: (name, fn) => { handlers[name] = fn } }, () => ({ agent: { session }, row }), new Set())
+  const send = (type, data) => handlers['session/event'](session, { type, data })
+  send('tool/call', { name: 'cua_flow', arguments: { op: 'apply', text: 'test-input' } })
+  send('tool/result', { message: { content: [{ type: 'text', text: 'test-output' }] } })
+  assert.deepEqual(messages, [['tool', 'cua_flow', 1], ['result', 'ok', 11]])
 })

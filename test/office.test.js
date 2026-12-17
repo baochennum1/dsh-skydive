@@ -108,7 +108,7 @@ test('paired disk correctness stays distinct from finishing under the tool budge
   for (const pair of [1, 2, 3]) for (const group of ['builtin', 'flow']) {
     const correct = group === 'flow' || pair !== 2
     const row = { task: 'rollout', group, pair, correct, end: group === 'builtin' ? 'aborted' : 'completed',
-      tools: [group === 'flow' ? 'cua_flow' : 'cua_run_code'], totalMs: pair * 100, firstMs: 10, requiredSaves: 3,
+      tools: [group === 'flow' ? 'cua_flow' : 'cua_run_code'], totalMs: pair * 100, firstMs: 10, inputs: ['invoke'], requiredSaves: 3,
       sourceIntact: true, preserved: true, completed: correct ? 3 : 2, required: 3 }
     if (group === 'builtin' && pair === 3) row.interruption = 'locked'
     lines.push('TRIAL ' + JSON.stringify({ ...row, ...score(row, { correct, attempts: 3, mistakes: 0 }) }))

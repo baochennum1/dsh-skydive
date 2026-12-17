@@ -7,7 +7,8 @@ export function score(row, { correct, attempts, mistakes }) {
   const assigned = row.group === 'flow' ? 'cua_flow' : 'cua_run_code'
   const adherent = row.tools.length > 0 && row.tools.every(t => t === assigned)
   return { correct, attempts, mistakes, adherent,
-    success: !row.interruption && correct && attempts === (row.requiredSaves ?? 1) && !mistakes && adherent && row.end === 'completed' }
+    success: !row.interruption && correct === true && attempts === (row.requiredSaves ?? 1) &&
+      mistakes === 0 && adherent && row.end === 'completed' }
 }
 
 function timing(values) {
@@ -48,13 +49,42 @@ export function summarize(rows) {
   }))
 }
 
+// Treat the log as evidence to check, not an authoritative scorecard.
+function checkTrial(row) {
+  const id = [row.task, row.pair, row.group].join('/')
+  const check = (valid, key) => assert.ok(valid, id + ': invalid ' + key)
+  const count = value => Number.isSafeInteger(value) && value >= 0
+  check(Array.isArray(row.tools) && row.tools.every(t => typeof t === 'string'), 'tools')
+  check(Array.isArray(row.inputs) && row.inputs.every(t => typeof t === 'string'), 'inputs')
+  check(count(row.totalMs), 'totalMs')
+  check(row.inputs.length ? count(row.firstMs) && row.firstMs <= row.totalMs : row.firstMs === null, 'firstMs')
+  if (row.firstReceiptMs != null) {
+    check(count(row.firstReceiptMs) && row.firstMs !== null &&
+      row.firstMs <= row.firstReceiptMs && row.firstReceiptMs <= row.totalMs, 'firstReceiptMs')
+  }
+  check(typeof row.correct === 'boolean' && typeof row.end === 'string', 'verdict')
+  check(count(row.attempts) && count(row.mistakes), 'attempts or mistakes')
+  if (row.evidence) check(row.evidence.correct === row.correct, 'evidence')
+  if (row.requiredSaves !== undefined) {
+    check(count(row.requiredSaves) && row.requiredSaves > 0, 'requiredSaves')
+    check(count(row.completed) && count(row.required) && row.completed <= row.required, 'completion count')
+    check(!row.correct || (row.sourceIntact && row.preserved && row.completed === row.required), 'disk verdict')
+  }
+  const computed = score(row, row)
+  check(row.adherent === computed.adherent, 'tool adherence')
+  check(row.success === computed.success && (!row.success || row.inputs.length > 0), 'success')
+}
+
 export function report(log) {
   const records = key => log.split('\n').filter(s => s.startsWith(key + ' ')).map(s => JSON.parse(s.slice(key.length)))
   const routes = records('ROUTE')
   assert.equal(routes.length, 1)
   const [route] = routes
+  assert.ok(Number.isSafeInteger(route.repetitions) && route.repetitions > 0, 'Invalid repetitions')
   const tasks = route.tasks ?? suites[route.suite ?? 'stream']
   assert.ok(Array.isArray(tasks) && tasks.length > 0, 'Missing suite tasks')
+  assert.ok(tasks.every(t => typeof t === 'string' && t.trim()) && new Set(tasks).size === tasks.length,
+    'Invalid or duplicate tasks')
   const groups = route.groups ?? ['builtin', 'flow']
   assert.ok(Array.isArray(groups) && groups.length > 0 && groups.every(group => ['builtin', 'flow'].includes(group)),
     'Invalid run groups')
@@ -63,6 +93,7 @@ export function report(log) {
   const paired = []
   const pairedCorrect = []
   assert.equal(rows.length, route.repetitions * tasks.length * groups.length, 'Incomplete run')
+  rows.forEach(checkTrial)
   for (let i = 1; i <= route.repetitions; i++) {
     for (const task of tasks) {
       const pair = rows.filter(r => r.pair === i && r.task === task)

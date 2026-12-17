@@ -105,7 +105,9 @@ export function apply(ctx) {
           receiptMs: elapsed(state.firstSuccess), totalMs: row.totalMs, tools: row.tools.length,
           models: row.models, events: state.events, attempts: state.attempts, mistakes: state.mistakes,
           errors: row.errors.length, claimed: row.claimed, end: row.end, correct: state.correct,
-          success: ok && state.correct && state.attempts === 1 && !state.mistakes && row.end === 'completed' }
+          ...(row.interruption && { interruption: row.interruption }),
+          success: !row.interruption && ok && state.correct && state.attempts === 1 && state.mistakes === 0 &&
+            row.end === 'completed' }
         console.log('INTERACTION ' + JSON.stringify(result))
       } else {
         Object.assign(row, score(row, state))

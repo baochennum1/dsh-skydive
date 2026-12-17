@@ -50,19 +50,19 @@ export function measure(ctx, getCurrent, inputs, limits = { models: 14, tools: 8
       row.ops ??= []
       if (e.data.name === 'cua_flow') recordFlow(row, e.data.arguments)
       if (row.tools.length > limits.tools) agent.cancel({ kind: 'hook', reason: 'tool limit' })
-      if (debug) console.log('tool', e.data.name, e.data.arguments.slice(0, 650))
+      if (debug) console.log('tool', e.data.name, row.tools.length)
     }
     if (e.type === 'tool/result') {
       const m = e.data.message
       const text = m.content.filter(c => c.type === 'text').map(c => c.text).join(' ')
-      if (!m.isError && row.inputs.length && text.includes(current.receipt)) row.verified = true
+      if (!m.isError && current.receipt && row.inputs.length && text.includes(current.receipt)) row.verified = true
       if (m.isError) {
         row.errors.push(e.data.error?.code ?? 'TOOL_ERROR')
         if (e.data.error?.code === 'SESSION_LOCKED' || /An unlocked desktop is required|\bSESSION_LOCKED\b/.test(text)) {
           row.interruption = 'locked'
         }
       }
-      if (debug) console.log('result', text.slice(0, 950))
+      if (debug) console.log('result', m.isError ? 'error' : 'ok', text.length)
     }
     if (e.type === 'assistant/message') {
       const text = e.data.message.content.filter(c => c.type === 'text').map(c => c.text).join(' ')
