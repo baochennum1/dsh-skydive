@@ -2,7 +2,7 @@
 
 [返回基准测试](../README.md) · [浏览器逐次记录](browser-result.json) · [办公逐次记录](office-result.json)
 
-## 发布版在真实窗口上的表现
+## 2026 年 12 月 16 日的基线
 
 2026 年 12 月 16 日在同一台 Mac 上测试 npm 版 `dsh-skydive@0.3.0`。4 类任务各用两份数据，每份分别交给 DSH 内置 CUA 和 DSH-SkyDive。两边都严格通过了 **3/8**。两边共同通过的只有两份清单，无法据此推断所有电脑操作的加速比例。
 
@@ -36,16 +36,16 @@
 
 ## 本地候选版复测
 
-为了定位失败，先在 [8ae7406](https://github.com/howtomakeaname/dsh-cua-turbo/commit/8ae7406) 加入名称框地址核对。在没有预先激活的条件下，[两次订单复测](calc-selection-result.json)都未通过。回放时即使选区没有移动，名称框仍显示 A1。随后加入表格和目标单元格的焦点检查。插件不会自动切换应用。
+为了定位失败，先在 [8ae7406](https://github.com/howtomakeaname/dsh-cua-turbo/commit/8ae7406) 加入名称框地址核对。在没有预先激活的条件下，[两次订单复测](https://github.com/howtomakeaname/dsh-cua-turbo/blob/9f0b0644818210fe4ca40c258ec4ff5b546690a3/bench/scenarios/calc-selection-result.json)都未通过。回放时即使选区没有移动，名称框仍显示 A1。随后加入表格和目标单元格的焦点检查。插件不会自动切换应用。
 
 [c1ac3d1](https://github.com/howtomakeaname/dsh-cua-turbo/commit/c1ac3d1) 另加了同名标签提示和原生菜单展开。候选包 SHA-256 为 `bafdd79baf4b2e83da876c03db70a4659d4d5aca0e25ebfb33ebffc62da2d78f`。这是本地构建，未发布。复用已看过的两份数据，只跑插件，不能视为新一轮随机对照。下表列出两次运行的完整耗时，包含失败。
 
 | 场景 | 通过 | 第一份 | 第二份 |
 | --- | ---: | ---: | ---: |
-| [Chrome 同名标签](candidate-browser-result.json) | 2/2 | 12.79 秒 | 11.41 秒 |
-| [TodoMVC 清单](candidate-browser-result.json) | 2/2 | 6.98 秒 | 8.61 秒 |
-| [Calc，先激活](candidate-office-result.json) | 2/2 | 24.14 秒 | 26.32 秒 |
-| [Impress，先激活](candidate-office-result.json) | 1/2 | 18.47 秒 | 120.01 秒，超时 |
+| [Chrome 同名标签](https://github.com/howtomakeaname/dsh-cua-turbo/blob/9f0b0644818210fe4ca40c258ec4ff5b546690a3/bench/scenarios/candidate-browser-result.json) | 2/2 | 12.79 秒 | 11.41 秒 |
+| [TodoMVC 清单](https://github.com/howtomakeaname/dsh-cua-turbo/blob/9f0b0644818210fe4ca40c258ec4ff5b546690a3/bench/scenarios/candidate-browser-result.json) | 2/2 | 6.98 秒 | 8.61 秒 |
+| [Calc，先激活](https://github.com/howtomakeaname/dsh-cua-turbo/blob/9f0b0644818210fe4ca40c258ec4ff5b546690a3/bench/scenarios/candidate-office-result.json) | 2/2 | 24.14 秒 | 26.32 秒 |
+| [Impress，先激活](https://github.com/howtomakeaname/dsh-cua-turbo/blob/9f0b0644818210fe4ca40c258ec4ff5b546690a3/bench/scenarios/candidate-office-result.json) | 1/2 | 18.47 秒 | 120.01 秒，超时 |
 
 本地候选版共通过 7/8，没有误报 DONE。浏览器与首批一样直接启动，办公使用预先激活组的设置。两份清单耗时中位数为 7.79 秒，较发布版的 6.07 秒增加 1.72 秒。由于样本小且分批运行，暂时不能判断变化是否稳定。这里不能用 7/8 与首批的 3/8 相减来估算准确率提升。
 
@@ -73,12 +73,14 @@
 
 ## 复现
 
+下方示例测试当前正式包。若要逐项对照上面的历史样本，请使用[当时的脚本和版本说明](https://github.com/howtomakeaname/dsh-cua-turbo/blob/9f0b0644818210fe4ca40c258ec4ff5b546690a3/bench/scenarios/README.md#复现)。不要合并两轮成绩。
+
 需要本机有 DSH、可用的官方在线模型、macOS 辅助功能权限、Chrome、LibreOffice、Python 3 和 Node.js 22 以上版本。保持解锁并留出连续测试时间。期间会创建临时窗口，可能使用剪贴板，也会消耗模型额度。请勿操作测试窗口。调试日志可能包含窗口文字和本机路径，请仅保存在本地。
 
 ```sh
 mkdir -p .local
-npm pack dsh-skydive@0.3.0 --registry=https://registry.npmjs.org --pack-destination .local
-export FLOW_PACKAGE="$PWD/.local/dsh-skydive-0.3.0.tgz"
+npm pack dsh-cua-turbo@0.3.0 --registry=https://registry.npmjs.org --pack-destination .local
+export FLOW_PACKAGE="$PWD/.local/dsh-cua-turbo-0.3.0.tgz"
 FLOW_ONLY=tabs,todos FLOW_TRIALS=2 npm run bench:scenarios > .local/browser.log 2>&1
 node bench/online/report.js < .local/browser.log > .local/browser.json
 FLOW_ONLY=calc,slides FLOW_TRIALS=2 npm run bench:scenarios > .local/office-scenarios.log 2>&1
@@ -87,4 +89,4 @@ FLOW_ACTIVATE=1 FLOW_ONLY=calc,slides FLOW_TRIALS=2 npm run bench:scenarios > .l
 node bench/online/report.js < .local/focused.log > .local/focused.json
 ```
 
-发布包 SHA-256 为 `53209958f488032965f39e1b9bf4486dbcb2df154b2a1be6a50a1904692c5314`。取消 `FLOW_PACKAGE` 即使用当前源码。默认跑四类，每类两轮，可用 `FLOW_ONLY` 筛选。只测插件时指定 `FLOW_GROUPS=flow`，结果应单独保留。脚本要求完整的任务、轮次和工具组合，缺失样本时报告生成会报错。
+取消 `FLOW_PACKAGE` 即使用当前源码。默认跑四类，每类两轮，可用 `FLOW_ONLY` 筛选。只测插件时指定 `FLOW_GROUPS=flow`，结果应单独保留。脚本要求完整的任务、轮次和工具组合，缺失样本时报告生成会报错。

@@ -1,6 +1,6 @@
 # 参与开发
 
-[项目首页](README.md) · [测试说明](bench/README.md) · [维护记录](docs/handoff.md)
+[项目首页](README.md) · [测试说明](bench/README.md) · [测试结果](BENCHMARK.md)
 
 ## 本地验证
 
@@ -26,6 +26,10 @@ npm pack --dry-run
 | 单步优化和程序预设 | [single.js](src/single.js) · [snapshot.js](src/snapshot.js) · [ptc.js](src/ptc.js) |
 | 本地语音与配置 | [语音模块](src/voice/) · [覆盖配置](profiles/) |
 | 测试与测量 | [单元测试](test/) · [桌面对照](bench/README.md) · [评分逻辑](bench/online/report.js) |
+
+## 测试记录
+
+实验日志、调试产物和交接笔记保存在 `.local/`。公布实测时，先核对完整分母、对照组、运行版本、验收条件和脱敏记录。写入前检查 `git diff --cached`，不要提交个人配置、截图或原始会话。
 
 ## 验证行为变化
 
