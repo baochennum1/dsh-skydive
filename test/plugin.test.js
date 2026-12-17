@@ -23,6 +23,7 @@ function harness({ raw = false, planner, config } = {}) {
     effect(fn) { shutdown = fn() },
     get: key => services[key],
     tools: {
+      guard(fn) { listeners.guard = fn },
       register(tool) { entries.set(tool.name, tool) },
       get: key => entries.get(key),
       async execute({ agent, toolStep, calls: [call], signal }) {
@@ -49,7 +50,7 @@ function harness({ raw = false, planner, config } = {}) {
   }
   const step = { declares: tool => entries.get(tool.name) === tool }
   const agent = { session: { id: 'one' }, model: { current: () => ({ provider: 'dsh', model: 'tiny' }) } }
-  const exec = { agent, signal: new AbortController().signal, toolStep: step }
+  const exec = { agent, signal: new AbortController().signal, toolStep: step, concludeTurn() {} }
   apply(ctx, config)
   const tool = entries.get('cua_flow')
   return { d, programs, tool, entries, questions, requests, services, shutdown, listeners, agent,
@@ -74,13 +75,12 @@ for (const raw of [false, true]) {
     for (const app of ['Ledger.odt', 'Writer']) {
       await assert.rejects(call({ op: 'windows', app }), /exact PID as the app string/)
     }
-    for (const app of ['204', 'Denied']) {
-      await assert.rejects(call({ op: 'observe', app }), error =>
-        /closed|APP_ACCESS_DENIED/.test(error.message) && !error.message.includes('exact PID'))
-    }
+    await assert.rejects(call({ op: 'observe', app: '204' }), error =>
+      /closed/.test(error.message) && !error.message.includes('exact PID'))
     const view = await call({ op: 'observe', app: '205' })
     assert.equal(view.windowId, 'main')
-    assert.deepEqual(selectors, ['Ledger.odt', 'Writer', '204', 'Denied', '205'])
+    assert.equal((await call({ op: 'observe', app: 'Denied' })).reason, 'ACCESS_DENIED')
+    assert.deepEqual(selectors, ['Ledger.odt', 'Writer', '204', '205', 'Denied'])
     assert.ok(!d.calls.some(c => ['listApps', 'findApps'].includes(c.method)))
   })
 
@@ -119,11 +119,13 @@ test('fail closed on absent tool, unavailable approval and remote target', async
   const h = harness()
   const op = { op: 'act', app: 'Fixture', plan: 'click 100 200', mode: 'background' }
   delete h.services.userQuestions
-  await assert.rejects(h.call(op), /denied/)
+  assert.equal((await h.call(op)).reason, 'ACCESS_DENIED')
+  h.listeners['agent/turn-stopping']({ agent: h.agent })
   await assert.rejects(h.call(op, { host: {} }), /local/)
-  await assert.rejects(h.call(op, { toolStep: { declares: () => false } }), /Enable/)
+  assert.equal((await h.call(op, { toolStep: { declares: () => false } })).reason, 'CUA_MISSING')
+  h.listeners['agent/turn-stopping']({ agent: h.agent })
   h.entries.delete('cua_run_code')
-  await assert.rejects(h.call(op), /Enable/)
+  await assert.rejects(h.call(op, { concludeTurn: undefined }), /电脑操作已停止/)
 })
 
 test('exclusive execution and cancellation from stop, disposal and plugin unload', async () => {
@@ -178,7 +180,7 @@ test('retained window invocation uses a single program, checks locks and renews 
   assert.equal(second.metrics.reused, 1)
   assert.equal(h.programs.length, 3)
   h.d.caps.sessionLocked = true
-  await assert.rejects(h.call({ ...args, frame: second.frame, reuseMs: 500 }), /unlocked/)
+  assert.equal((await h.call({ ...args, frame: second.frame, reuseMs: 500 })).reason, 'DESKTOP_LOCKED')
   assert.equal(h.d.calls.filter(c => c.method === 'invoke').length, 2)
 })
 
@@ -484,3 +486,56 @@ for (const raw of [false, true]) {
     assert.doesNotMatch((await call({ op: 'observe', app: 'demo' })).tree, /Next Page/)
   })
 }
+
+for (const raw of [false, true]) {
+  test((raw ? 'direct' : 'program') + ' unavailable desktop stops before fallback, scoped to one agent turn', async () => {
+    for (const op of ['status', 'apps', 'windows', 'observe']) {
+      for (const reason of ['missing', 'hidden', 'failed', 'locked', 'unknown', 'inaccessible']) {
+        const h = harness({ raw })
+        let ends = 0
+        const overrides = { concludeTurn() { ends++ } }
+        if (reason === 'missing') h.entries.delete(raw ? 'cua' : 'cua_run_code')
+        if (reason === 'hidden') overrides.toolStep = { declares: () => false }
+        if (reason === 'failed') h.d.call = async () => { throw new Error('private detail') }
+        if (reason === 'locked') h.d.caps.sessionLocked = true
+        if (reason === 'unknown') delete h.d.caps.sessionLocked
+        if (reason === 'inaccessible') h.d.caps.permissions = { accessibility: false }
+        const args = ['observe', 'windows'].includes(op) ? { op, app: 'Fixture' } : { op }
+        const value = await h.call(args, overrides)
+        assert.equal(value.status, 'blocked')
+        assert.equal(ends, 1)
+        assert.equal(value.metrics.dispatched, 0)
+        assert.ok(h.d.calls.every(c => c.method === 'getCapabilities'))
+        const message = h.tool.output.render({}, value)[0].text
+        assert.match(message, /电脑操作已停止/)
+        assert.doesNotMatch(message, /private detail|Inspect before retrying/)
+        const next = { name: 'another_tool', agent: h.agent }
+        assert.match(h.listeners.guard(next), /禁止/)
+        const gate = h.listeners['tools/pre-execute']
+        assert.equal(gate(next, () => assert.fail()).kind, 'deny')
+        assert.equal(gate({ agent: {} }, () => 'allowed'), 'allowed')
+        h.listeners['agent/turn-stopping']({ agent: {} })
+        assert.ok(h.listeners.guard(next))
+        h.listeners['agent/turn-stopping']({ agent: h.agent })
+        assert.equal(h.listeners.guard(next), undefined)
+      }
+    }
+  })
+}
+
+test('cancelled turn cleanup, PTC initialization and selector errors do not leave a veto', async () => {
+  const h = harness()
+  const exec = { agent: h.agent }
+  h.entries.set('run_code', { name: 'run_code' })
+  h.entries.delete('cua_run_code')
+  assert.equal((await h.call({ op: 'status' }, { parent: {} })).status, 'ptc')
+  assert.equal(h.listeners.guard(exec), undefined)
+  await h.call({ op: 'status' })
+  assert.ok(h.listeners.guard(exec))
+  h.listeners['agent/status']({ ...exec, status: 'idle' })
+  assert.equal(h.listeners.guard(exec), undefined)
+  h.entries.set('cua_run_code', { name: 'cua_run_code' })
+  h.d.windows.push({ windowId: 'other', isOnScreen: true })
+  assert.equal((await h.call({ op: 'observe', app: 'Fixture' })).status, 'select-window')
+  assert.equal(h.listeners.guard(exec), undefined)
+})

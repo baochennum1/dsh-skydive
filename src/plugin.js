@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { compile, workflowOptions } from './workflow.js'
 import { grammar } from './commands.js'
 import { Snapshot } from './snapshot.js'
+import { stopReason, turnBoundary } from './stop.js'
 import { createDriver } from './dsh.js'
 import { metrics, report, validate } from './run.js'
 import { checkRename, parseTable, renameIndex, tableSchema } from './table.js'
@@ -38,7 +39,8 @@ const parameters = {
 
 // DSH scopes tool guidance to the tool's actual visibility. Keep existing
 // computer-use permissions and user-selected execution modes intact.
-const instructions = `用户指定进程号时，直接用 observe 和 app="进程号数字" 读取对应窗口，省略 windowId。每个进程单独定位，文档名只用于核对。无需先查询 status、apps 或 windows。
+const instructions = `电脑操作授权仅限指定界面。电脑工具不可用、未获授权或结果不明时停止并说明情况。不得自行改用终端、脚本、调试接口或读写应用数据。
+用户指定进程号时，直接用 observe 和 app="进程号数字" 读取对应窗口，省略 windowId。每个进程单独定位，文档名只用于核对。无需先查询 status、apps 或 windows。
 When using cua_flow for an authorized desktop edit, choose one workflow. The tool resolves the app and sole visible window, reads controls, checks changes and returns a fresh tree. Omit windowId unless already known. Set mode="background" for background execution. Missing mode only previews.
 • Known changes: op="apply". Use path for ordered navigation, enable/disable for lists of exact checkbox titles, fields for [title,value] pairs, submit for the final button. For an item's more-actions menu, menu is the item's name and path contains the menu command. Combine the entire edit and save. Inspect returned values.
 • 多条同类菜单操作合并成一次 apply，mode="background"。给出公共 path 和 submit。批量修改用 items=[{"menu":"旧名称","fields":[["字段","新值"]],"until":"列表里的新名称"},...]。批量查阅用 items=[{"menu":"名称"},...]，read=["字段名"]，submit="取消"。在 completed 中核对每项，避免逐个调用 act。
@@ -126,6 +128,7 @@ export function apply(ctx, config = {}) {
   } } : parameters
   if (route !== undefined && (!route || typeof route.provider !== 'string' || !route.provider ||
       typeof route.model !== 'string' || !route.model)) throw new Error('planner requires provider and model')
+  const boundary = turnBoundary(ctx)
   const active = new Map()
   const handles = new WeakMap()
   const snapshots = new WeakMap()
@@ -133,6 +136,7 @@ export function apply(ctx, config = {}) {
   const dialogs = new WeakMap()
   const renames = new WeakMap()
   ctx.on('agent/turn-stopping', ({ agent }) => {
+    boundary.clear(agent)
     guards.delete(agent)
     dialogs.delete(agent)
     renames.delete(agent)
@@ -228,6 +232,13 @@ export function apply(ctx, config = {}) {
         snapshots.get(agent)?.clear()
         if (signal.aborted || /STALE_APP|APP_ACCESS|UNKNOWN_TOOL|NATIVE_|CONNECTION|SESSION_LOCKED/.test(error.message)) handles.delete(agent)
         if (signal.aborted) throw signal.reason
+        const reason = stopReason(operation, error)
+        if (reason) {
+          handles.delete(agent)
+          status = 'blocked'
+          stats.totalMs = performance.now() - started
+          return boundary.block(exec, reason, report(stats))
+        }
         throw new Error(`${error.message} (${stats.dispatched} acknowledged inputs. Inspect before retrying.)`)
       } finally {
         active.delete(agent)

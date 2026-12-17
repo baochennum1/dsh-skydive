@@ -2,9 +2,15 @@
 // This function has no captures. Only validated JSON data crosses into the program.
 export async function connect(request, call) {
   const { op, app, windowId, query } = request
-  const caps = await call('getCapabilities', {})
+  let caps
+  try {
+    caps = await call('getCapabilities', {})
+  } catch {
+    throw new Error('CUA_CAPABILITY_CHECK_FAILED')
+  }
+  if (caps?.sessionLocked !== false) throw new Error('An unlocked desktop is required')
+  if (caps.permissions?.accessibility === false) throw new Error('CUA_CAPABILITY_CHECK_FAILED')
   if (op === 'status') return { caps }
-  if (caps.sessionLocked !== false) throw new Error('An unlocked desktop is required')
   if (op === 'apps') return { apps: query ? await call('findApps', { query }) : await call('listApps', {}) }
   let appHandle = request.retained
   if (appHandle == null) {

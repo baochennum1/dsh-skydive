@@ -70,7 +70,7 @@ export function createDriver(ctx, exec, route, retained = new Map()) {
   }
   const raw = available('cua')
   if (!raw && !available('cua_run_code')) {
-    throw new Error('Enable Computer Use in DSH and select the standard preset or use the PTC bridge.')
+    throw Object.assign(new Error('Computer Use is unavailable in this step'), { code: 'CUA_MISSING' })
   }
   const transport = raw ? 'cua' : 'cua_run_code'
 
