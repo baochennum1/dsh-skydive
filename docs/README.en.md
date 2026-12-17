@@ -20,7 +20,7 @@
   <a href="../BENCHMARK.md">Benchmarks</a>
 </p>
 
-In the animation above, the SkyDive plugin can open the menu, rename a bookmark, save it and check the list in **one tool call**. When the next step depends on the screen, SkyDive can run a validated command while the model generates the next one.
+In the isolated example above, the SkyDive plugin can open the menu, rename a bookmark, save it and check the list in **one tool call**. When the next step depends on the screen, SkyDive can run a validated command while the model generates the next one.
 
 ## Install
 
@@ -42,15 +42,19 @@ dsh plugin --profile web add dsh-skydive
 
 Reopen DSH. Check that **SkyDive** and **Computer Use** are enabled and that DSH has Accessibility access in macOS. [Can't find the dsh command?](installation.md#命令行安装)
 
-## Try it
+## First check
 
-Create a test bookmark called “Project draft” and open Chrome Bookmark Manager. Send this in a new DSH chat.
+Start a new DSH conversation and check the desktop connection.
 
-> Use SkyDive to rename “Project draft” to “Project docs”. Keep the URL. Stop if you find duplicate titles. Preview the change, wait for my approval, then save once in the background and check the list.
+> Call cua_flow with status exactly once. Report the transport and desktop state. Stop if unavailable. Do not open apps, send input, run shell commands or access files.
+
+Check for `transport` and `caps.sessionLocked: false` before trying the [examples](usage.md).
+
+**Keep your everyday browser profile out of tests.** Use a separate environment with disposable data, signed out and with sync turned off. Stop if the agent proposes scripts, switching data directories or editing application files. Older versions including 0.3.0 can leave other tools available when Computer Use fails.
 
 ## More ways to use SkyDive
 
-- **Check several records.** Compare these six bookmarks with the URLs on my list. Report only mismatches and leave the bookmarks untouched.
+- **Check several records.** In the test window, compare these six entries with the URLs on my list. Report only mismatches and leave the bookmarks untouched.
 - **Work across windows.** Match two reports by order ID. Write missing records and amount discrepancies into the open handover document. Leave both sources unchanged.
 - **Speak a request.** On macOS 26, enable the optional [local voice panel](voice.md). Dictate a task and review the transcript before sending it to DSH.
 

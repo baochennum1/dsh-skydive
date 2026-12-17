@@ -1,5 +1,10 @@
 # Window automation
 
+Permission for a UI task covers only the requested interface. Stop and report if
+Computer Use is unavailable, access is denied or the effect of an input is unknown.
+Never substitute shell commands, scripts, debugging interfaces or direct file access.
+Do not restart the application or change its data directory to verify a UI action.
+
 Use `cua_flow` on authorized applications. Keep the user's window in the background.
 When the user supplies a process ID, read that target directly with `observe` and the
 exact PID string in `app`. Omit `windowId` on the first read. Check the document title

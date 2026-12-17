@@ -60,9 +60,11 @@ DSH="$(command -v dsh || printf '%s' '/Applications/DeepSeek Harness.app/Content
 
 命令行安装后重新打开对应的 DSH。确认 SkyDive 和「自动电脑操作」均已启用。新建会话，发送下面这句话。
 
-> 用 cua_flow 调用 status。只告诉我桌面是否锁定、有哪些可用操作和当前调用通道。不要打开应用或执行输入。
+> 用 cua_flow 调用 status。只告诉我桌面是否锁定、有哪些可用操作和当前调用通道。不可用时立即停止。不要打开应用、执行输入、调用终端或访问文件。
 
-结果中应有 `caps` 和 `transport`。先确认 `caps.sessionLocked` 为 `false`。再用 [windows 和 observe](usage.md) 确认目标窗口。
+结果中应有 `caps` 和 `transport`。先确认 `caps.sessionLocked` 为 `false`。再用 [windows 和 observe](usage.md) 确认测试窗口。
+
+若返回 `blocked`、报错或没有返回通道，请停止任务并检查预设、桌面解锁状态和系统权限。确认配置后，在新会话中重新执行只读检查。电脑操作权限不包含通过命令行、调试接口或直接修改应用文件完成任务。
 
 Web 用户还可以检查配置。
 
