@@ -2,7 +2,7 @@ import { command, limits } from './commands.js'
 
 // A line break commits a command. A buffered tail commits only after a clean model stop.
 // Pull one line at a time so a slow desktop cannot build an unbounded input queue.
-export async function* decode(chunks, signal, { lines = false } = {}) {
+export async function* decode(chunks, signal, { lines = false, allowImageRequest = false } = {}) {
   let pending = '', total = 0, count = 0, stopped = false
   const blocks = new Map()
   function* feed(delta) {
@@ -16,7 +16,10 @@ export async function* decode(chunks, signal, { lines = false } = {}) {
       signal.throwIfAborted()
       if (++count > limits.lines) throw new Error('Command budget exhausted')
       try {
-        const step = command(row)
+        // Observation requests are only valid at the start of an eligible
+        // planner burst. Static act plans never accept this instruction.
+        const step = allowImageRequest && count === 1 && row.trim() === 'request-image'
+          ? { op: 'request-image' } : command(row)
         yield lines ? row : step
       } catch (error) {
         throw new Error(error.message + ' (line ' + count + ': ' + row.slice(0, 120) + ')')

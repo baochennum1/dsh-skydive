@@ -30,17 +30,19 @@ Each edit is checked automatically. Never guess an ID, a label or a value that d
 ${plannerGrammar}`
 
 export function planner(ctx, agent, route) {
-  return async function* ({ observation, goal, until, previous }, signal) {
+  return async function* ({ observation, goal, until, previous, allowImageRequest }, signal) {
     const llm = ctx.get('llm')
     const selected = route ?? agent.model?.current()
     if (!llm || !selected) throw new Error('Select a DSH model or provide an explicit plan')
     const { image, ...state } = observation
     const content = [{ type: 'text', text: JSON.stringify({ goal, until, previous, state }) }]
     if (image) content.push(image)
+    const askImage = 'If the goal depends on visual details (position, color, layout, icons, canvas) unavailable from these controls, output only request-image as your first command. This asks for a fresh screenshot without sending input. Never infer coordinates or color from the list order.'
     const visual = 'If a target is only visible in the screenshot, use click X Y at its center in window thousandths (0..999), origin top left. Never invent a control ID or use find for a purely visual target. Use refresh after the click if another view is needed.'
     yield* llm.stream({ provider: selected.provider, model: selected.model, maxTokens: 1024,
       ...(selected.reasoningEffort && { reasoningEffort: selected.reasoningEffort }),
-      messages: [{ role: 'user', content }], system: image ? system + '\n' + visual : system, sessionId: agent.session.id, signal })
+      messages: [{ role: 'user', content }], system: [system, image ? visual : allowImageRequest ? askImage : ''].filter(Boolean).join('\n'),
+      sessionId: agent.session.id, signal })
   }
 }
 

@@ -20,7 +20,7 @@ function parse(args) {
       !previous.every(op => typeof op === 'string' && /^[a-z-]{1,32}$/.test(op))) {
     throw Error('Expected a bounded accessibility observation')
   }
-  return { goal, until, observation, previous, screenshotId }
+  return { goal, until, observation, previous, screenshotId, allowImageRequest: data.allowImageRequest === true }
 }
 
 export function programPlanner(ctx, route) {
@@ -83,7 +83,7 @@ export function programPlanner(ctx, route) {
       const controller = new AbortController()
       const chunks = planner(ctx, agent, route)(request, controller.signal)
       state = { agent, parent: parent.token, id: randomUUID(), controller,
-        lines: decode(chunks, controller.signal, { lines: true }) }
+        lines: decode(chunks, controller.signal, { lines: true, allowImageRequest: request.allowImageRequest }) }
       streams.set(agent, state)
       state.timer = setTimeout(() => close(state), 120000)
       state.timer.unref()
@@ -95,7 +95,7 @@ export function programPlanner(ctx, route) {
       const { value, done } = await state.lines.next()
       signal.throwIfAborted()
       state.controller.signal.throwIfAborted()
-      const last = done || /^(?:done|refresh)$/.test(value.trim())
+      const last = done || /^(?:done|refresh|request-image)$/.test(value.trim())
       if (last) close(state)
       return { status: 'ptc-plan', ...(done ? {} : { line: value }), ...(!last && { cursor: state.id }) }
     } catch {

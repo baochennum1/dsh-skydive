@@ -150,3 +150,27 @@ test('a planner cannot attach a forged, removed, stale or other program screensh
   await assert.rejects(call(), /matching/)
   assert.equal(p.requests.length, 0)
 })
+
+test('a model can request one extra visual round for a layout hidden behind accessible controls', async () => {
+  const p = program(async function* ({ messages }) {
+    yield output(messages[0].content.length === 1 ? 'request-image\n' : 'click 150 220\ndone\n')
+    yield finish
+  })
+  p.d.caps.methods.push('screenshot')
+  const native = p.tools.cua
+  p.tools.cua = async args => {
+    const value = await native(args)
+    if (args.method === 'screenshot') capture(p, [value])
+    return value
+  }
+  const result = await p.flow(task)
+  assert.deepEqual(p.requests.map(r => r.messages[0].content.length), [1, 2])
+  assert.equal(result.metrics.autoScreenshots, 1)
+  assert.equal(result.metrics.dispatched, 0)
+  assert.equal(result.trace[0].preview.x, 150)
+  assert.equal(result.metrics.rounds, 2)
+  for (const args of [{ vision: false }, { query: 'Increment' }, { rounds: 1 }]) {
+    await assert.rejects(p.flow({ ...task, ...args }), /planning failed/)
+  }
+  assert.equal(p.d.calls.filter(c => c.method === 'screenshot').length, 1)
+})

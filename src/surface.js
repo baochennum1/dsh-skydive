@@ -238,7 +238,7 @@ export class Surface {
     Object.assign(this, { call, target, signal, metrics, args })
   }
 
-  async read() {
+  async read(requestImage = false) {
     const { appHandle, windowId } = this.target
     const start = performance.now()
     const { mode, screenOnly, vision } = this.args
@@ -271,7 +271,9 @@ export class Surface {
       }
     }
     let image
-    const automatic = this.autoVision && needsPixels(state)
+    this.hasSecureField = secure.test(state.tree)
+    if (requestImage && this.hasSecureField && !vision) throw Error('Automatic screenshot blocked on a protected window')
+    const automatic = this.autoVision && (requestImage || needsPixels(state))
     if (vision || screenOnly || automatic) {
       if (automatic) this.metrics.autoScreenshots++
       image = await retryRead(async () => {
@@ -307,6 +309,6 @@ export class Surface {
 
   async verifyUnchanged() {
     const previous = this.view.frame
-    if ((await this.read()).frame !== previous) throw new Error('Window changed. Observe before resuming.')
+    if ((await this.read(this.autoVision && !!this.view.image)).frame !== previous) throw new Error('Window changed. Observe before resuming.')
   }
 }

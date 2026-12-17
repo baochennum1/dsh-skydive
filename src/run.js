@@ -92,7 +92,7 @@ async function* planSteps(driver, request, signal, stats) {
   let started = now()
   try {
     const chunks = driver.plan(request, combined)
-    for await (const step of decode(chunks, combined)) {
+    for await (const step of decode(chunks, combined, { allowImageRequest: request.allowImageRequest })) {
       stats.modelWaitMs += now() - started
       yield step
       started = now()
@@ -242,11 +242,13 @@ export async function run(args, driver, signal, stats = metrics()) {
     const source = steps ?? planSteps(driver, {
       goal: args.goal, until: args.until, observation: readback(surface.view),
       previous: trace.map(t => t.op),
+      allowImageRequest: !!(surface.autoVision && !original.image && !surface.hasSecureField &&
+        !trace.length && round === 0 && maxRounds > 1),
     }, signal, stats)
     let end, checked = false, acted = false, independent = true
     for await (let step of source) {
       signal.throwIfAborted()
-      if (isEnd(step)) { end = step.op; break }
+      if (isEnd(step) || step.op === 'request-image') { end = step.op; break }
       if (trace.length >= limits.lines) throw new Error('Command budget exhausted')
       if (step.op === 'wait' || step.op === 'expect') {
         if (live && step.op === 'wait') await delay(step.ms, undefined, { signal })
@@ -390,6 +392,10 @@ export async function run(args, driver, signal, stats = metrics()) {
         if (verify && !verify(next)) return result('value-mismatch')
         if (confirmed(next)) return result('matched')
       }
+    }
+    if (end === 'request-image') {
+      await surface.read(true)
+      continue
     }
     if (!live) {
       const preview = result(mode)
