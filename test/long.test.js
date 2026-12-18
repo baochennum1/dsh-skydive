@@ -63,11 +63,11 @@ function guard(exec, { group = 'flow', ...overrides } = {}) {
   const agent = { id: 'long-agent' }
   const app = { name: 'Google Chrome', selector: '4242' }
   const state = { appHandle: 'app-1', snapshotId: 'snap-1', tree: '- [1] AXButton "New Game"' }
-  const current = { agent, task: 'game2048', spec: dataFor('game2048', 0), row: { group, tools: [] }, state }
+  const current = { agent, handles: new Set(['app-1']), task: 'game2048', spec: dataFor('game2048', 0), row: { group, tools: [] }, state }
   return guardExecution({ agent, name: 'cua_flow', arguments: {}, ...exec }, { current, observer: undefined, app, ...overrides })
 }
 
-test('long guard permits target background tools and read-only discovery only', () => {
+test('long guard restricts input and observation to the assigned process', () => {
   assert.equal(guard({ name: 'cua_flow', arguments: { op: 'observe', app: '4242', mode: 'background', vision: true } }), undefined)
   assert.equal(guard({ name: 'cua_flow', arguments: { op: 'status' } }), undefined)
   assert.match(guard({ name: 'cua_flow', arguments: { op: 'observe', app: 'Google Chrome', mode: 'background' } }),
@@ -76,7 +76,12 @@ test('long guard permits target background tools and read-only discovery only', 
   assert.equal(guard({ name: 'cua_run_code', arguments: { code: 'inspect(1)' } }), 'Only the assigned computer-use tool is available')
   assert.equal(guard({ name: 'cua_run_code', arguments: { code: 'inspect(1)' } }, { group: 'builtin' }), undefined)
   assert.match(guard({ name: 'cua_run_code', arguments: { code: 'await import("fs")' } }, { group: 'builtin' }), /Only the assigned/)
-  assert.equal(guard({ name: 'cua', arguments: { method: 'listApps', params: {} } }), undefined)
+  assert.match(guard({ arguments: { op: 'apps' } }), /Assigned window/)
+  for (const method of ['listApps', 'findApps', 'listWindows', 'getState', 'screenshot', 'listActions']) {
+    for (const params of [{}, { appHandle: 'unrelated' }]) {
+      assert.match(guard({ name: 'cua', arguments: { method, params } }), /assigned window/)
+    }
+  }
   assert.equal(guard({ name: 'cua', arguments: { method: 'getCapabilities', params: {} } }), undefined)
   assert.equal(guard({ name: 'cua', arguments: { method: 'getApp', params: { selector: '4242' } } }), undefined)
   assert.match(guard({ name: 'cua', arguments: { method: 'getApp', params: { selector: 'other' } } }), /Read the assigned window/)

@@ -1,14 +1,14 @@
 # 参与开发
 
-[项目首页](README.md) · [测试说明](bench/README.md) · [维护记录](docs/handoff.md)
+[项目首页](README.md) · [测试说明](bench/README.md) · [测试结果](BENCHMARK.md)
 
 ## 本地验证
 
 使用 Node.js 22 或更高版本。项目不依赖第三方 npm 包，检出源码后可以直接运行测试。
 
 ```sh
-git clone https://github.com/howtomakeaname/dsh-skydive.git
-cd dsh-skydive
+git clone https://github.com/howtomakeaname/dsh-cua-turbo.git
+cd dsh-cua-turbo
 npm test
 npm pack --dry-run
 ```
@@ -27,6 +27,10 @@ npm pack --dry-run
 | 本地语音与配置 | [语音模块](src/voice/) · [覆盖配置](profiles/) |
 | 测试与测量 | [单元测试](test/) · [桌面对照](bench/README.md) · [评分逻辑](bench/online/report.js) |
 
+## 测试记录
+
+实验日志、调试产物和交接笔记保存在 `.local/`。公布实测时，先核对完整分母、对照组、运行版本、验收条件和脱敏记录。写入前检查 `git diff --cached`，不要提交个人配置、截图或原始会话。
+
 ## 验证行为变化
 
 - 改动执行逻辑时，给正常流程和失败分支都补测试。重点检查选错窗口、失效的控件编号、回显误判、重复保存和取消后仍有输入的情况。
@@ -36,4 +40,4 @@ npm pack --dry-run
 
 ## 报告问题
 
-在 [Issues](https://github.com/howtomakeaname/dsh-skydive/issues) 附上插件版本或提交、DSH 版本、操作系统、使用的预设、最小复现步骤及预期结果。可以附上脱敏后的 `status` 和 `history` 指标。请先移除窗口正文、文件名、个人信息和认证内容。
+在 [Issues](https://github.com/howtomakeaname/dsh-cua-turbo/issues) 附上插件版本或提交、DSH 版本、操作系统、使用的预设、最小复现步骤及预期结果。可以附上脱敏后的 `status` 和 `history` 指标。请先移除窗口正文、文件名、个人信息和认证内容。

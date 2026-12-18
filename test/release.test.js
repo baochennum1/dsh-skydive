@@ -12,16 +12,34 @@ const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8'
 
 test('package identity, DSH patch and install instructions agree', () => {
   const manifest = JSON.parse(read('package.json'))
+  assert.equal(name, 'dsh-cua-turbo')
   assert.equal(manifest.name, name)
+  const repo = 'https://github.com/howtomakeaname/' + name
+  assert.equal(manifest.repository.url, 'git+' + repo + '.git')
+  assert.equal(manifest.homepage, repo + '#readme')
+  assert.equal(manifest.bugs.url, repo + '/issues')
+  assert.match(read(manifest.dsh.bundle.patch), /id: cua-flow\b/)
+  for (const locale of ['zh', 'en']) {
+    assert.equal(JSON.parse(read('locale/' + locale + '.json')).meta.title, 'DSH CUA Turbo')
+  }
   assert.ok(read(manifest.dsh.bundle.patch).includes('name: ' + name))
   for (const file of ['README.md', 'docs/README.en.md', 'docs/installation.md']) {
     const cli = file === 'docs/installation.md' ? '"$DSH"' : 'dsh'
+    const guide = read(file)
+    assert.ok(guide.includes(name) && guide.includes('DSH CUA Turbo'))
+    assert.doesNotMatch(guide, /尚未发布到 npm|not been published to npm/i)
+    assert.doesNotMatch(guide, / add dsh-skydive\b/)
     for (const profile of ['desktop', 'web']) {
       const command = `${cli} plugin --profile ${profile} add ${name}`
       assert.ok(read(file).split('\n').includes(command), `${file} missing ${command}`)
     }
   }
-  assert.ok(read('docs/installation.md').includes('npm ' + manifest.version))
+  const install = read('docs/installation.md')
+  assert.ok(install.includes('archive="$(npm pack --silent)"'))
+  for (const profile of ['desktop', 'web']) {
+    assert.ok(install.includes(`"$DSH" plugin --profile ${profile} add "$PWD/$archive"`))
+  }
+  assert.ok(install.includes('remove ' + name))
   assert.ok(!manifest.files.includes('bench'))
   assert.equal(manifest.publishConfig.registry, 'https://registry.npmjs.org/')
 })
@@ -85,6 +103,24 @@ test('the scenario table includes every release attempt and excludes separate fo
     const expected = [...pair.map(r => r.successes + '/' + r.trials),
       ...pair.map(r => seconds(r.firstMs.median)), ...pair.map(r => seconds(r.totalMs.median))]
     assert.deepEqual(table[i].split('|').slice(2, -1).map(s => s.trim()), expected)
+  }
+})
+
+test('both README examples match the paired list trials', () => {
+  const rows = JSON.parse(read('bench/scenarios/browser-result.json')).rows.filter(r => r.task === 'todos')
+  assert.equal(rows.length, 4)
+  assert.ok(rows.every(r => r.success && r.inputs.length === 10))
+  const stats = summarize(rows)
+  for (const file of ['README.md', 'docs/README.en.md']) {
+    const table = read(file).split('\n').filter(line => line.startsWith('| ')).slice(2, 5)
+    for (const group of ['builtin', 'flow']) {
+      const col = group === 'flow' ? 3 : 2
+      const numbers = table.map(line => Number(line.split('|')[col].match(/[0-9.]+/)[0]))
+      assert.deepEqual(numbers, [
+        ...[1, 2].map(pair => rows.find(r => r.group === group && r.pair === pair).tools.length),
+        Math.round(stats[group].totalMs.median / 10) / 100,
+      ])
+    }
   }
 })
 

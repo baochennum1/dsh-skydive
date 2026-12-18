@@ -1,3 +1,4 @@
+import { actionRisk } from './review.js'
 import { checkboxMatches, describe } from './controls.js'
 import { windowsContains, windowsMatch, windowsSelectionCheck, windowsTree } from './windows.js'
 import { createHash } from 'node:crypto'
@@ -10,18 +11,22 @@ const secure = /AXSecureTextField|AXSecureInput|password(?:field| edit)|密码�
 // arbitrary words inside a Notepad document as roles or accessibility flags.
 const windowsSecure = /^(?:[ \t]*- \[[\d/-]+\] )?AXSecure(?:TextField|Input)\b/
 const actionable = /^\s*-?\s*\[([\w.:/-]+)\]\s+/
-const costly = /\b(send|submit|purchase|pay|buy|checkout|delete|remove|trash|erase|confirm|post|publish|transfer|allow|grant|install|subscribe|share|discard|sign in|password|token|secret)\b|发送|提交|支付|购买|删除|移除|确认|转账|授权|发布|分享|密码|密钥|安装|允许/iu
 const transientRead = /NATIVE_ERROR|AXError|Accessibility read .*failed|AXFocusedWindow|error -2520\d|WINDOW_CHANGED: The window changed during AX observation\b/i
 
 // Reads are idempotent, so a transient accessibility failure can be retried.
 // Never apply this to input calls: a timed-out input may already have landed.
-export async function retryRead(read, signal, attempts = 3) {
+export async function retryRead(read, signal, attempts = 3, metrics) {
   for (let attempt = 0; ; attempt++) {
     try {
       return await read()
     } catch (error) {
       if (attempt >= attempts - 1 || !transientRead.test(error?.message ?? '')) throw error
+      const waiting = performance.now()
       await delay(80 * (attempt + 1), undefined, { signal })
+      if (metrics) {
+        metrics.retries++
+        metrics.retryMs += performance.now() - waiting
+      }
     }
   }
 }
@@ -35,9 +40,9 @@ export function indexRows(visible) {
   return elements
 }
 
-export function summarize(state, image, platform) {
+export function summarize(state, image, platform, normalizedTree) {
   const windows = platform === 'windows'
-  const rows = (windows ? windowsTree(state.tree) : state.tree).split('\n')
+  const rows = (normalizedTree ?? (windows ? windowsTree(state.tree) : state.tree)).split('\n')
   const protectedRow = windows ? windowsSecure : secure
   const visible = rows.filter(row => !protectedRow.test(row))
   const tree = visible.join('\n')
@@ -229,14 +234,28 @@ export function resolve(step, view, target, mode) {
   const system = drive && ['pressKey', 'click', 'mouseMove', 'drag'].includes(method)
   if (system && !caps.systemInput) throw new Error('System input is disabled in DSH')
   const op = { method, params: { ...scope, ...params, ...(system && { useSystemInput: true }) } }
-  const keyRisk = step.op === 'key' && (['return', 'enter', 'delete', 'forwarddelete', 'backspace', 'space'].includes(step.key) ||
-    step.mods.some(m => ['control', 'command', 'win'].includes(m)) && !['a', 'c', 'f', 'l', 't', 'tab'].includes(step.key))
-  const approval = system || (step.op === 'paste' && (windows || /[\n\t]/.test(step.text))) ||
-    (windows && step.mods?.includes('alt')) || step.op === 'activate' || keyRisk || costly.test(row?.split(' actions=')[0] ?? '') || costly.test(step.text ?? '') ||
-    (!row && ['click', 'hold', 'drag'].includes(step.op))
+  const risk = actionRisk(step, row, system, view.tree) ?? (windows && step.op === 'paste' ? 'clipboard' : undefined)
   const verifySelection = windows && windowsSelectionCheck(view, step)
-  return { op, approval, label: row?.slice(0, 240) ?? '', marker: mode === 'guide' ? marker(step, row, view.bounds) : null,
+  return { op, approval: !!risk, risk, label: row?.slice(0, 240) ?? '', marker: mode === 'guide' ? marker(step, row, view.bounds) : null,
     ...(verifySelection && { verifySelection }) }
+}
+
+// Window chrome alone is not evidence that an app exposes its content.
+// Reevaluate after every read so a canvas can turn back into a normal form.
+function needsPixels(state) {
+  if (secure.test(state.tree)) return false
+  if (state.truncated || state.hasUnreadableElements) return true
+  // AppKit often repeats the window title as an AXStaticText child.
+  const title = /\bAXWindow\b[^"\n]*("(?:[^"\\]|\\.)*")/.exec(state.tree)?.[1]
+  let hasContent = false
+  for (const row of state.tree.split('\n')) {
+    if (/\bAXCanvas\b/.test(row)) return true
+    if (/\bsubrole=AX(?:Close|FullScreen|Zoom|Minimize)Button\b/.test(row)) continue
+    if (title && /\bAXStaticText\b/.test(row) && row.includes(title)) continue
+    if (/\bAX(?:Button|TextField|TextArea|ComboBox|CheckBox|RadioButton|Slider|Cell|Link|PopUpButton|MenuButton|Row|List|TabGroup|Switch|Stepper|SearchField)\b/.test(row) ||
+        /\bAX(?:Heading|StaticText)\b.*"[^"]+"/.test(row)) hasContent = true
+  }
+  return !hasContent
 }
 
 // A surface never outlives a single bounded execution.
@@ -251,21 +270,32 @@ export class Surface {
       ...(this.args.mode === 'guide' && { details: true }), ...(this.args.includeMenus && { includeMenus: true }) }
   }
 
-  async read(prefetched) {
+  async read(requestImage = false, prefetched) {
     const { appHandle, windowId } = this.target
     const start = performance.now()
     const { screenOnly, vision } = this.args
     let state = { appHandle, windowId, tree: '' }
     if (!screenOnly) {
-      const read = () => {
-        if (!prefetched) return this.call('getState', this.readParams)
-        // Consume the first read exactly once. A transient error retries only getState.
+      const readTree = () => retryRead(async () => {
+        // A combined write already attempted the first read. Retry only getState.
         const first = prefetched
         prefetched = undefined
-        if (first.error) throw new Error(first.error)
-        return first.state
-      }
-      state = this.target.first ?? await retryRead(read, this.signal)
+        const started = performance.now()
+        try {
+          if (!first) return await this.call('getState', this.readParams)
+          if (first.error) throw new Error(first.error)
+          return first.state
+        } finally {
+          const elapsed = first?.ms ?? (performance.now() - started)
+          this.metrics.axCalls++
+          this.metrics.axMs += elapsed
+          if (this.expanded) {
+            this.metrics.expandedCalls++
+            this.metrics.expandedMs += elapsed
+          }
+        }
+      }, this.signal, 3, this.metrics)
+      state = this.target.first ?? await readTree()
       delete this.target.first
       for (;;) {
         if (state?.appHandle !== appHandle || state.windowId !== windowId || !state.snapshotId) {
@@ -273,11 +303,28 @@ export class Surface {
         }
         if (!state.truncated || this.expanded) break
         this.expanded = true
-        state = await retryRead(read, this.signal)
+        state = await readTree()
       }
     }
-    const image = vision || screenOnly ? await retryRead(() => this.call('screenshot', { appHandle, windowId }), this.signal) : undefined
-    const next = summarize(state, image, this.target.caps.platform)
+    // Use the same normalized roles for automatic screenshots and redaction.
+    const platform = this.target.caps.platform
+    const tree = platform === 'windows' ? windowsTree(state.tree) : state.tree
+    let image
+    this.hasSecureField = secure.test(tree)
+    if (requestImage && this.hasSecureField && !vision) throw Error('Automatic screenshot blocked on a protected window')
+    const automatic = this.autoVision && (requestImage || needsPixels({ ...state, tree }))
+    if (vision || screenOnly || automatic) {
+      if (automatic) this.metrics.autoScreenshots++
+      image = await retryRead(async () => {
+        const started = performance.now()
+        this.metrics.screenshotCalls++
+        try { return await this.call('screenshot', { appHandle, windowId }) }
+        finally { this.metrics.screenshotMs += performance.now() - started }
+      }, this.signal, 3, this.metrics)
+    }
+    const processing = performance.now()
+    const next = summarize(state, image, platform, tree)
+    this.metrics.summarizeMs += performance.now() - processing
     this.metrics.reads++
     this.metrics.observeMs += performance.now() - start
     if (this.view?.frame === next.frame) this.metrics.unchanged++
@@ -302,6 +349,6 @@ export class Surface {
 
   async verifyUnchanged() {
     const previous = this.view.frame
-    if ((await this.read()).frame !== previous) throw new Error('Window changed. Observe before resuming.')
+    if ((await this.read(this.autoVision && !!this.view.image)).frame !== previous) throw new Error('Window changed. Observe before resuming.')
   }
 }

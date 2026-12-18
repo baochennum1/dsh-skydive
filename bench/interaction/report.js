@@ -50,7 +50,7 @@ export function interactionReport(log) {
         }
         if (r.receiptMs !== null) assert.ok(r.firstChangeMs !== null && r.firstChangeMs <= r.receiptMs)
         if (r.correct) assert.notEqual(r.receiptMs, null)
-        if (r.success) assert.ok(r.correct && r.tools > 0 && r.attempts === 1 && !r.mistakes && r.end === 'completed')
+        if (r.success) assert.ok(!r.interruption && r.correct && r.tools > 0 && r.attempts === 1 && !r.mistakes && r.end === 'completed')
       }
       blocks.push(block)
     }

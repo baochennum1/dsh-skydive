@@ -1,6 +1,17 @@
 // A short handoff between an observation and an explicitly linked AX invocation.
 // Single-use, agent-local, never reused for typing, pointer input, image reads or planning.
 export class Snapshot {
+  // Keep a short-lived traversal-size hint, never reuse window contents for a task.
+  rememberSize({ appHandle, windowId }) {
+    this.large = { appHandle, windowId, expires: performance.now() + 30000 }
+  }
+
+  largeWindow(appHandle) {
+    if (this.large && this.large.appHandle === appHandle && performance.now() < this.large.expires) {
+      return this.large.windowId
+    }
+  }
+
   clear() {
     clearTimeout(this.timer)
     this.value = undefined

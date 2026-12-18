@@ -1,8 +1,37 @@
 // For DSH program presets. Always resolve bindings from the active run_code call.
+import { askInProgram } from './approval.js'
 import { connect } from './connection.js'
 import { run, validate } from './run.js'
 import { compile } from './workflow.js'
 import { Snapshot } from './snapshot.js'
+
+// Pull only as fast as the normal engine validates and executes each command.
+// The program retains all desktop reads, approval checks and cancellation.
+async function* hostStream(tools, request, signal) {
+  // PTC Image objects carry a local path. Only pass the reference of the
+  // current screenshot. The host resolves the finalized DSH content block.
+  const { image, ...observation } = request.observation
+  const screenshotId = image?.attachmentId ?? image?.attachment?.attachmentId
+  if (image && !screenshotId) throw Error('Missing DSH screenshot reference')
+  if (typeof tools.cua_flow !== 'function') throw Error('Enable DSH CUA Turbo in this program or supply a chunk source')
+  let cursor
+  try {
+    do {
+      signal.throwIfAborted()
+      const result = await tools.cua_flow({ op: 'ptc_plan', ...(cursor
+        ? { frame: cursor } : { plan: JSON.stringify({ ...request, observation, screenshotId }) }) })
+      if (result?.status !== 'ptc-plan') throw Error('Update the DSH CUA Turbo host to enable program planning')
+      cursor = result.cursor
+      signal.throwIfAborted()
+      if (result.line !== undefined) yield { type: 'text-delta', index: 0, text: result.line + '\n' }
+    } while (cursor)
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  } finally {
+    if (cursor) {
+      try { await tools.cua_flow({ op: 'ptc_plan', frame: cursor, plan: 'close' }) } catch { /* parent closed */ }
+    }
+  }
+}
 
 export function connectFlow(getTools, plan) {
   const handles = new Map()
@@ -25,17 +54,8 @@ export function connectFlow(getTools, plan) {
       if (target.appHandle) handles.set(app, target.appHandle)
       return target
     },
-    async approve(detail, signal) {
-      const ask = getTools().ask_user_question
-      if (!ask) return false
-      const { answers } = await ask({ questions: [{ id: 'flow-review',
-        question: 'Allow this desktop operation once? ' + JSON.stringify(detail),
-        options: [{ label: 'Deny' }, { label: 'Allow once' }] }] })
-      signal.throwIfAborted()
-      const row = answers?.find(r => r.id === 'flow-review')
-      return !row?.custom?.trim() && row?.selected?.length === 1 && row.selected[0] === 'Allow once'
-    },
-    plan: plan ?? (() => { throw new Error('For model planning use the standard preset or supply a chunk source') }),
+    approve: (detail, signal) => askInProgram(getTools(), detail, signal),
+    plan: plan ?? ((request, signal) => hostStream(getTools(), request, signal)),
   }
   async function flow(args) {
     args = compile(args, globalThis.process?.platform === 'win32' ? 'windows' : 'macos')

@@ -1,11 +1,15 @@
 {
-  "name": "dsh-skydive",
+  "name": "dsh-cua-turbo",
   "version": "0.3.0",
   "description": "Speed up computer use in DeepSeek Harness by streaming commands and batching actions in an authorized window.",
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/howtomakeaname/dsh-skydive.git"
+    "url": "git+https://github.com/howtomakeaname/dsh-cua-turbo.git"
+  },
+  "homepage": "https://github.com/howtomakeaname/dsh-cua-turbo#readme",
+  "bugs": {
+    "url": "https://github.com/howtomakeaname/dsh-cua-turbo/issues"
   },
   "engines": {
     "node": ">=22"
@@ -63,6 +67,8 @@
     "deepseek-harness",
     "dsh-plugin",
     "computer-use",
+    "cua",
+    "automation",
     "accessibility"
   ],
   "publishConfig": {

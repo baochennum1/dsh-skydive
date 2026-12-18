@@ -1,3 +1,4 @@
+import { trialApproval } from './approval.js'
 // Mounted only by macos.sh, never shipped in the plugin.
 import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
@@ -28,11 +29,7 @@ export function apply(ctx) {
   ctx.on('user-questions/request', async (request, next) => {
     const [q] = request.questions
     if (!agents.has(request.agent) || request.questions.length !== 1) return next()
-    if (q.id === 'cua-app-access' && q.intent?.subject?.name === 'FlowBench' ||
-        q.id.startsWith('cua-flow-') && q.intent?.subject?.name === app && JSON.parse(q.detail).goal === goal) {
-      return { answers: [{ id: q.id, selected: [q.intent.approve] }] }
-    }
-    return next()
+    return trialApproval(q, new Map([[app, 'FlowBench']]), next, { goal })
   }, { global: true })
 
   let first, started, eventCount = 0

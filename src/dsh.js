@@ -1,7 +1,8 @@
+import { ask } from './approval.js'
 import { randomUUID } from 'node:crypto'
 import { compact, eligible, restore } from './single.js'
 import { report, run } from './run.js'
-import { treeLimits } from './surface.js'
+import { treeLimits, expandedLimits } from './surface.js'
 import { grammarFor } from './commands.js'
 import { connect } from './connection.js'
 
@@ -42,33 +43,21 @@ function instructions(platform) {
     ] : [])].join('\n')
 }
 
-function planner(ctx, agent, route) {
-  return async function* ({ observation, goal, until, previous, platform }, signal) {
+export function planner(ctx, agent, route) {
+  return async function* ({ observation, goal, until, previous, platform, allowImageRequest }, signal) {
     const llm = ctx.get('llm')
     const selected = route ?? agent.model?.current()
     if (!llm || !selected) throw new Error('Select a DSH model or provide an explicit plan')
     const { image, ...state } = observation
     const content = [{ type: 'text', text: JSON.stringify({ goal, until, previous, state }) }]
     if (image) content.push(image)
+    const askImage = 'If the goal depends on visual details (position, color, layout, icons, canvas) unavailable from these controls, output only request-image as your first command. This asks for a fresh screenshot without sending input. Never infer coordinates or color from the list order.'
+    const visual = 'If a target is only visible in the screenshot, use click X Y at its center in window thousandths (0..999), origin top left. Never invent a control ID or use find for a purely visual target. Output exactly one click command for a single visual target. For example, the center of the window is click 500 500. Use refresh after the click if another view is needed.'
     yield* llm.stream({ provider: selected.provider, model: selected.model, maxTokens: 1024,
       ...(selected.reasoningEffort && { reasoningEffort: selected.reasoningEffort }),
-      messages: [{ role: 'user', content }], system: instructions(platform),
+      messages: [{ role: 'user', content }], system: [instructions(platform), image ? visual : allowImageRequest ? askImage : ''].filter(Boolean).join('\n'),
       sessionId: agent.session.id, signal })
   }
-}
-
-export async function ask(ctx, agent, detail, signal) {
-  const service = ctx.get('userQuestions')
-  if (!service) return false
-  const id = 'cua-flow-' + randomUUID()
-  const approve = 'Allow once', reject = 'Deny'
-  const answer = await service.ask({ agent, signal, questions: [{
-    id, question: detail.goal ? 'Run a streamed task in this window?' : 'Allow this desktop action?',
-    detail: JSON.stringify(detail), options: [{ label: approve }, { label: reject }],
-    intent: { kind: 'approval', approve, reject, subject: { name: detail.app } },
-  }] })
-  const row = answer?.answers?.find(item => item.id === id)
-  return !row?.custom?.trim() && row?.selected?.length === 1 && row.selected[0] === approve
 }
 
 // Values cannot terminate a literal or introduce object-initializer semantics (__proto__).
@@ -81,14 +70,14 @@ function literal(value) {
 async function writeAndObserve(params, readParams, cua) {
   const response = await cua({ method: 'setValue', params })
   if (response?.dispatched !== true) return { response }
-  const start = Date.now()
+  const start = performance.now()
   const observation = {}
   try {
     observation.state = await cua({ method: 'getState', params: readParams })
   } catch (error) {
     observation.error = error?.message || 'Windows readback failed'
   }
-  observation.ms = Math.max(0, Date.now() - start)
+  observation.ms = performance.now() - start
   return { response, observation }
 }
 
@@ -100,7 +89,7 @@ export function createDriver(ctx, exec, route, retained = new Map()) {
   }
   const raw = available('cua')
   if (!raw && !available('cua_run_code')) {
-    throw new Error('Enable Computer Use in DSH and select the standard preset or use the PTC bridge.')
+    throw Object.assign(new Error('Computer Use is unavailable in this step'), { code: 'CUA_MISSING' })
   }
   const transport = raw ? 'cua' : 'cua_run_code'
 
@@ -125,7 +114,7 @@ export function createDriver(ctx, exec, route, retained = new Map()) {
     try { return JSON.parse(value.logs.join('')) } catch { throw new Error('Invalid CUA program output') }
   }
 
-  async function call(method, params, signal) {
+  async function call(method, params, signal, stats) {
     const request = { method, params }
     const screenshot = method === 'screenshot'
     if (raw) {
@@ -133,6 +122,15 @@ export function createDriver(ctx, exec, route, retained = new Map()) {
       return screenshot ? imageBlock(content) : value
     }
     const expression = 'await tools.cua(' + literal(request) + ')'
+    if (method === 'getState' && stats) {
+      // Keep program startup, delivery and JSON overhead distinct from the
+      // nested desktop tool call. No clock synchronization is required.
+      const code = '{const t=performance.now();const state=' + expression +
+        ';inspect(JSON.stringify({state,ms:performance.now()-t}))}'
+      const { state, ms } = await program(code, 'Computer use · getState', signal)
+      stats.axToolMs = (stats.axToolMs ?? 0) + ms
+      return state
+    }
     const code = screenshot ? 'inspect(' + expression + ')' : 'inspect(JSON.stringify(' + expression + '))'
     return program(code, 'Computer use · ' + method, signal, screenshot)
   }
@@ -196,7 +194,12 @@ export function createDriver(ctx, exec, route, retained = new Map()) {
         })
       } else {
         // Keep capability, selection and the first read in one PTC evaluation.
-        if (!screenOnly && (op === 'observe' || op === 'watch' || (op === 'act' && !reuseMs))) {
+        // Live tasks can require approval. Their first observation must stay
+        // after the prompt. A read-only task can share the selection round trip.
+        const preview = op === 'task' && (mode == null || mode === 'preview' || mode === 'guide')
+        if (!screenOnly && (preview || op === 'observe' || op === 'watch' || (op === 'act' && !reuseMs))) {
+          const large = !includeMenus && this.snapshot?.largeWindow?.(request.retained)
+          if (large) request.expand = { windowId: large, limits: expandedLimits }
           request.read = mode === 'guide' ? { ...treeLimits, details: true } : treeLimits
           if (includeMenus) request.read = { ...request.read, includeMenus: true }
         }
@@ -204,8 +207,17 @@ export function createDriver(ctx, exec, route, retained = new Map()) {
           ',(method,params)=>tools.cua({method,params}))))'
         target = await program(code, 'Check desktop and select target', signal)
         if (target.first) {
-          stats.calls++
+          if (target.expanded) {
+            stats.expandedCalls += 1 + target.retries
+            stats.expandedMs += target.readMs - target.retryMs
+          }
+          stats.axToolMs = (stats.axToolMs ?? 0) + target.readMs - target.retryMs
+          stats.calls += 1 + target.retries
           stats.observeMs += target.readMs
+          stats.axCalls += 1 + target.retries
+          stats.axMs += target.readMs - target.retryMs
+          stats.retries += target.retries
+          stats.retryMs += target.retryMs
         }
         stats.calls += op === 'status' ? 1 : op === 'apps' ? 2 :
           1 + Number(!request.retained) + Number(!windowId || op === 'windows')

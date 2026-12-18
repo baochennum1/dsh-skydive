@@ -23,6 +23,7 @@ function harness({ raw = false, planner, config, truncateAt } = {}) {
     effect(fn) { shutdown = fn() },
     get: key => services[key],
     tools: {
+      guard(fn) { listeners.guard = fn },
       register(tool) { entries.set(tool.name, tool) },
       get: key => entries.get(key),
       async execute({ agent, toolStep, calls: [call], signal }) {
@@ -39,7 +40,7 @@ function harness({ raw = false, planner, config, truncateAt } = {}) {
         } else {
           const inspect = x => typeof x === 'string' ? logs.push(x + '\n') : content.push(x)
           programs.push(args.code)
-          await vm.runInNewContext('(async()=>{' + args.code + '})()', { tools: { cua }, inspect },
+          await vm.runInNewContext('(async()=>{' + args.code + '})()', { tools: { cua }, inspect, performance, setTimeout },
             { importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER })
           value = { logs, outputTruncated: programs.length === truncateAt }
         }
@@ -49,7 +50,7 @@ function harness({ raw = false, planner, config, truncateAt } = {}) {
   }
   const step = { declares: tool => entries.get(tool.name) === tool }
   const agent = { session: { id: 'one' }, model: { current: () => ({ provider: 'dsh', model: 'tiny' }) } }
-  const exec = { agent, signal: new AbortController().signal, toolStep: step }
+  const exec = { agent, signal: new AbortController().signal, toolStep: step, concludeTurn() {} }
   apply(ctx, config)
   const tool = entries.get('cua_flow')
   return { d, programs, tool, entries, questions, requests, services, shutdown, listeners, agent,
@@ -74,13 +75,12 @@ for (const raw of [false, true]) {
     for (const app of ['Ledger.odt', 'Writer']) {
       await assert.rejects(call({ op: 'windows', app }), /exact PID as the app string/)
     }
-    for (const app of ['204', 'Denied']) {
-      await assert.rejects(call({ op: 'observe', app }), error =>
-        /closed|APP_ACCESS_DENIED/.test(error.message) && !error.message.includes('exact PID'))
-    }
+    await assert.rejects(call({ op: 'observe', app: '204' }), error =>
+      /closed/.test(error.message) && !error.message.includes('exact PID'))
     const view = await call({ op: 'observe', app: '205' })
     assert.equal(view.windowId, 'main')
-    assert.deepEqual(selectors, ['Ledger.odt', 'Writer', '204', 'Denied', '205'])
+    assert.equal((await call({ op: 'observe', app: 'Denied' })).reason, 'ACCESS_DENIED')
+    assert.deepEqual(selectors, ['Ledger.odt', 'Writer', '204', '205', 'Denied'])
     assert.ok(!d.calls.some(c => ['listApps', 'findApps'].includes(c.method)))
   })
 
@@ -172,6 +172,35 @@ function windowsEditor(options) {
   return h
 }
 
+test('Windows auto vision distinguishes UIA documents, protected edits and empty windows', async () => {
+  for (const raw of [true, false]) {
+    const h = windowsEditor({ raw, planner: async function* () { yield output('done\n'); yield finish } })
+    h.d.caps.methods.push('screenshot')
+    const check = async count => {
+      const result = await h.call({ op: 'task', app: 'Editor', goal: 'Read the window', mode: 'preview' })
+      assert.equal(result.metrics.autoScreenshots, count)
+      assert.equal(result.metrics.screenshotCalls, count)
+      assert.equal(h.requests.at(-1).messages[0].content.length, 1 + count)
+    }
+    await check(0)
+    assert.match(h.requests.at(-1).system, /request-image/)
+    h.d.tree = '- [42/1] Edit focused valueWritable=true "Entry" = unavailable'
+    await check(0)
+    assert.doesNotMatch(h.requests.at(-1).system, /request-image/)
+    h.d.tree = '- [42/1] Window "Canvas"'
+    await check(1)
+  }
+})
+
+test('Windows paste asks for clipboard approval without disclosing the text', async () => {
+  const h = windowsEditor()
+  const result = await h.call({ ...edit, plan: 'paste ordinary-content' })
+  assert.equal(result.status, 'dispatched')
+  assert.equal(h.questions.length, 1)
+  assert.match(h.questions[0].question, /剪贴板/)
+  assert.doesNotMatch(JSON.stringify(h.questions), /ordinary-content/)
+})
+
 test('Windows batches each write with its own readback, retaining every scoped snapshot', async () => {
   const values = ['first', 'x"); await tools.cua({}); //', '中文😀', 'original']
   const plan = values.map(value => 'fill Body = ' + value).join('\n')
@@ -181,6 +210,7 @@ test('Windows batches each write with its own readback, retaining every scoped s
     assert.equal(result.status, 'dispatched')
     assert.equal(result.metrics.dispatched, 4)
     assert.equal(result.metrics.reads, 5)
+    assert.equal(result.metrics.axCalls, 5)
     assert.equal(result.metrics.calls, h.d.calls.length)
     assert.equal(h.programs.length, raw ? 0 : 5)
     const actions = h.d.calls.slice(2)
@@ -210,15 +240,21 @@ test('a truncated Windows readback expands once and subsequent writes use the ex
   const result = await h.call({ ...edit, plan: 'fill Body = first\nfill Body = second' })
   assert.equal(result.status, 'dispatched')
   assert.deepEqual(bounds, [1200, 1200, 4000, 4000])
+  assert.equal(result.metrics.expandedCalls, 2)
   assert.equal(result.metrics.calls, h.d.calls.length)
   assert.deepEqual(h.d.calls.filter(c => c.method === 'setValue').map(c => c.params.snapshotId), ['1', '3'])
 })
 
 test('Windows write batching preserves approval and excludes previews and drive mode', async () => {
   const h = windowsEditor()
-  delete h.services.userQuestions
-  await assert.rejects(h.call({ ...edit, plan: 'fill Body = publish' }), /denied/)
   assert.equal((await h.call({ ...edit, mode: 'preview' })).status, 'preview')
+  assert.equal(h.d.calls.some(c => c.method === 'setValue'), false)
+  delete h.services.userQuestions
+  const blocked = await h.call({ ...edit, plan: 'fill Body = publish' })
+  assert.equal(blocked.status, 'blocked')
+  assert.equal(blocked.reason, 'ACCESS_DENIED')
+  assert.equal(blocked.metrics.dispatched, 0)
+  assert.ok(h.listeners.guard({ agent: h.agent }))
   assert.equal(h.d.calls.some(c => c.method === 'setValue'), false)
   const drive = windowsEditor()
   assert.equal((await drive.call({ ...edit, mode: 'drive' })).status, 'dispatched')
@@ -239,6 +275,8 @@ test('a failed Windows readback can retry only the observation, never the write'
       const result = await h.call(edit)
       assert.equal(result.status, 'dispatched')
       assert.equal(reads, 3)
+      assert.equal(result.metrics.retries, 1)
+      assert.equal(result.metrics.axCalls, 3)
       assert.equal(result.metrics.calls, h.d.calls.length)
     } else {
       await assert.rejects(h.call(edit), /Access denied.*1 acknowledged/)
@@ -300,11 +338,13 @@ test('fail closed on absent tool, unavailable approval and remote target', async
   const h = harness()
   const op = { op: 'act', app: 'Fixture', plan: 'click 100 200', mode: 'background' }
   delete h.services.userQuestions
-  await assert.rejects(h.call(op), /denied/)
+  assert.equal((await h.call(op)).reason, 'ACCESS_DENIED')
+  h.listeners['agent/turn-stopping']({ agent: h.agent })
   await assert.rejects(h.call(op, { host: {} }), /local/)
-  await assert.rejects(h.call(op, { toolStep: { declares: () => false } }), /Enable/)
+  assert.equal((await h.call(op, { toolStep: { declares: () => false } })).reason, 'CUA_MISSING')
+  h.listeners['agent/turn-stopping']({ agent: h.agent })
   h.entries.delete('cua_run_code')
-  await assert.rejects(h.call(op), /Enable/)
+  await assert.rejects(h.call(op, { concludeTurn: undefined }), /电脑操作已停止/)
 })
 
 test('exclusive execution and cancellation from stop, disposal and plugin unload', async () => {
@@ -359,7 +399,7 @@ test('retained window invocation uses a single program, checks locks and renews 
   assert.equal(second.metrics.reused, 1)
   assert.equal(h.programs.length, 3)
   h.d.caps.sessionLocked = true
-  await assert.rejects(h.call({ ...args, frame: second.frame, reuseMs: 500 }), /unlocked/)
+  assert.equal((await h.call({ ...args, frame: second.frame, reuseMs: 500 })).reason, 'DESKTOP_LOCKED')
   assert.equal(h.d.calls.filter(c => c.method === 'invoke').length, 2)
 })
 
@@ -679,3 +719,252 @@ for (const raw of [false, true]) {
     assert.doesNotMatch((await call({ op: 'observe', app: 'demo' })).tree, /Next Page/)
   })
 }
+
+for (const raw of [false, true]) {
+  test((raw ? 'direct' : 'program') + ' unavailable desktop stops before fallback, scoped to one agent turn', async () => {
+    for (const op of ['status', 'apps', 'windows', 'observe']) {
+      for (const reason of ['missing', 'hidden', 'failed', 'locked', 'unknown', 'inaccessible']) {
+        const h = harness({ raw })
+        let ends = 0
+        const overrides = { concludeTurn() { ends++ } }
+        if (reason === 'missing') h.entries.delete(raw ? 'cua' : 'cua_run_code')
+        if (reason === 'hidden') overrides.toolStep = { declares: () => false }
+        if (reason === 'failed') h.d.call = async () => { throw new Error('private detail') }
+        if (reason === 'locked') h.d.caps.sessionLocked = true
+        if (reason === 'unknown') delete h.d.caps.sessionLocked
+        if (reason === 'inaccessible') h.d.caps.permissions = { accessibility: false }
+        const args = ['observe', 'windows'].includes(op) ? { op, app: 'Fixture' } : { op }
+        const value = await h.call(args, overrides)
+        assert.equal(value.status, 'blocked')
+        assert.equal(ends, 1)
+        assert.equal(value.metrics.dispatched, 0)
+        assert.ok(h.d.calls.every(c => c.method === 'getCapabilities'))
+        const message = h.tool.output.render({}, value)[0].text
+        assert.match(message, /电脑操作已停止/)
+        assert.doesNotMatch(message, /private detail|Inspect before retrying/)
+        const next = { name: 'another_tool', agent: h.agent }
+        assert.match(h.listeners.guard(next), /禁止/)
+        const gate = h.listeners['tools/pre-execute']
+        assert.equal(gate(next, () => assert.fail()).kind, 'deny')
+        assert.equal(gate({ agent: {} }, () => 'allowed'), 'allowed')
+        h.listeners['agent/turn-stopping']({ agent: {} })
+        assert.ok(h.listeners.guard(next))
+        h.listeners['agent/turn-stopping']({ agent: h.agent })
+        assert.equal(h.listeners.guard(next), undefined)
+      }
+    }
+  })
+}
+
+test('cancelled turn cleanup, PTC initialization and selector errors do not leave a veto', async () => {
+  const h = harness()
+  const exec = { agent: h.agent }
+  h.entries.set('run_code', { name: 'run_code' })
+  h.entries.delete('cua_run_code')
+  assert.equal((await h.call({ op: 'status' }, { parent: {} })).status, 'ptc')
+  assert.equal(h.listeners.guard(exec), undefined)
+  await h.call({ op: 'status' })
+  assert.ok(h.listeners.guard(exec))
+  h.listeners['agent/status']({ ...exec, status: 'idle' })
+  assert.equal(h.listeners.guard(exec), undefined)
+  h.entries.set('cua_run_code', { name: 'cua_run_code' })
+  h.d.windows.push({ windowId: 'other', isOnScreen: true })
+  assert.equal((await h.call({ op: 'observe', app: 'Fixture' })).status, 'select-window')
+  assert.equal(h.listeners.guard(exec), undefined)
+})
+
+test('preview identifies empty planner stops without authorizing a retry', async () => {
+  for (const stopReason of ['done', 'refresh']) {
+    const h = harness({ planner: async function* () { yield output(stopReason + '\n'); yield finish } })
+    const value = await h.call({ op: 'task', app: 'Fixture', goal: 'Prepare the draft', mode: 'preview' })
+    assert.equal(value.status, 'preview')
+    assert.equal(value.stopReason, stopReason)
+    assert.deepEqual(value.trace, [])
+    assert.equal(value.metrics.dispatched, 0)
+    const feedback = JSON.parse(h.tool.output.render({}, value)[0].text).guidance
+    assert.match(feedback, /No steps planned/)
+    assert.ok(feedback.includes(stopReason))
+    assert.doesNotMatch(feedback, /pass mode=/)
+  }
+})
+
+test('observation timing counts prefetch, retry, expansion and capture separately without window data', async () => {
+  for (const raw of [true, false]) {
+    const h = harness({ raw })
+    const forward = h.d.call
+    let calls = 0
+    h.d.call = async (method, params, signal) => {
+      if (method === 'getState' && ++calls === 1) throw Error('AXError')
+      const value = await forward(method, params, signal)
+      return method === 'getState' ? { ...value, truncated: calls === 2 } : value
+    }
+    const { metrics } = await h.call({ op: 'observe', app: 'Fixture', vision: true })
+    assert.equal(metrics.axCalls, 3)
+    assert.equal(metrics.expandedCalls, 1)
+    assert.equal(metrics.retries, 1)
+    assert.ok(metrics.retryMs >= 60)
+    assert.ok(metrics.expandedMs <= metrics.axMs)
+    assert.ok(metrics.observeMs + 0.1 >= metrics.axMs + metrics.retryMs + metrics.screenshotMs + metrics.summarizeMs)
+    assert.ok(metrics.observeMs + metrics.connectMs <= metrics.totalMs + 0.1)
+    assert.ok(Object.values(metrics).every(n => n === null || Number.isFinite(n)))
+  }
+})
+
+test('one program round trip for a preview, but a live task reads only after approval', async () => {
+  const opts = { planner: async function* () { yield output('find Increment\ndone\n'); yield finish } }
+  const request = { op: 'task', app: 'Fixture', goal: 'Increment exactly once' }
+  const preview = harness(opts)
+  const result = await preview.call(request)
+  assert.equal(result.metrics.axCalls, 1)
+  assert.ok(Number.isFinite(result.metrics.axToolMs))
+  assert.equal(preview.programs.length, 1)
+  assert.equal(result.metrics.dispatched, 0)
+  const live = harness(opts)
+  delete live.services.userQuestions
+  assert.equal((await live.call({ ...request, mode: 'background' })).reason, 'ACCESS_DENIED')
+  assert.ok(!live.d.calls.some(c => c.method === 'getState'))
+})
+
+for (const raw of [false, true]) {
+  test('large preview hints save a traversal without retaining the old tree, raw=' + raw, async t => {
+    let offset = 0
+    const now = performance.now.bind(performance)
+    t.mock.method(performance, 'now', () => now() + offset)
+    const sizes = []
+    const h = harness({ raw, planner: async function* () { yield output('done'); yield finish } })
+    const forward = h.d.call
+    h.d.call = async (method, params, signal) => {
+      const state = await forward(method, params, signal)
+      if (method !== 'getState') return state
+      sizes.push(params.maxElements)
+      return { ...state, windowId: params.windowId, truncated: params.maxElements < 4000 }
+    }
+    const args = { op: 'task', app: 'Fixture', goal: 'Review the visible fields' }
+    const one = await h.call(args)
+    assert.equal(one.metrics.axCalls, 2)
+    assert.equal(one.metrics.expandedCalls, 1)
+    offset += 20000
+    h.d.tree += '\nUpdated label'
+    const two = await h.call(args)
+    assert.equal(two.metrics.axCalls, 1)
+    assert.equal(two.metrics.expandedCalls, 1)
+    assert.match(two.tree, /Updated label/)
+    assert.notEqual(one.frame, two.frame)
+    offset += 15000
+    assert.equal((await h.call(args)).metrics.axCalls, 2)
+    h.d.windows.push({ windowId: 'other', isOnScreen: true })
+    assert.equal((await h.call(args)).status, 'select-window')
+    const other = await h.call({ ...args, windowId: 'other' })
+    assert.equal(other.metrics.axCalls, 2)
+    assert.deepEqual(sizes, [1200, 4000, 4000, 1200, 4000, 1200, 4000])
+  })
+}
+
+for (const raw of [true, false]) {
+  test('adaptive tasks add pixels only when needed and honor scoped reads, raw=' + raw, async () => {
+    const h = harness({ raw, planner: async function* () { yield output('done\n'); yield finish } })
+    h.d.caps.methods.push('screenshot')
+    const request = { op: 'task', app: 'Fixture', goal: 'Review the current selection' }
+    const check = async (options, count, auto) => {
+      const res = await h.call({ ...request, ...options })
+      assert.equal(res.metrics.dispatched, 0)
+      assert.equal(res.metrics.screenshotCalls, count)
+      assert.equal(res.metrics.autoScreenshots, auto)
+      assert.equal(h.requests.at(-1).messages[0].content.length, 1 + count)
+      return res
+    }
+    await check({}, 0, 0)
+    await check({ vision: true }, 1, 0)
+    h.d.tree = '- [1] AXWindow "Fixture"\n- [2] AXButton subrole=AXCloseButton\n- AXStaticText = "Fixture" selection=[0,0]'
+    await check({}, 1, 1)
+    await check({ vision: false }, 0, 0)
+    await check({ query: 'AXWindow' }, 0, 0)
+    assert.equal((await check({ screenOnly: true }, 1, 0)).metrics.axCalls, 0)
+    assert.equal((await h.call({ op: 'observe', app: 'Fixture' })).metrics.screenshotCalls, 0)
+    h.d.tree = '- [1] AXCanvas\n- [2] AXSecureTextField focused'
+    await check({}, 0, 0)
+    h.d.tree = '- [1] AXCanvas\n- [2] AXButton "Home"'
+    await check({}, 1, 1)
+    h.d.caps.permissions = { screenRecording: false }
+    await check({}, 0, 0)
+  })
+}
+
+test('auto switches back from pixels to AX on the next model round', async () => {
+  const h = harness({ planner: async function* ({ messages }) {
+    yield output(messages[0].content.length === 2 ? 'click 200 300\nrefresh\n' : 'done\n')
+    yield finish
+  } })
+  h.d.caps.methods.push('screenshot')
+  h.d.tree = '- AXWindow "Board"'
+  const call = h.d.call
+  h.d.call = async (method, params, signal) => {
+    if (method === 'click') h.d.tree = '- [1] AXButton "Close"'
+    return call(method, params, signal)
+  }
+  const res = await h.call({ op: 'task', app: 'Fixture', goal: 'Inspect the marker', mode: 'background' })
+  assert.deepEqual(h.requests.map(r => r.messages[0].content.length), [2, 1])
+  assert.equal(res.metrics.dispatched, 1)
+  assert.equal(res.metrics.rounds, 2)
+  assert.equal(h.questions.length, 2)
+})
+
+test('a cached single invoke hands risk review back to the host before dispatch', async () => {
+  for (const raw of [false, true]) {
+    const h = harness({ raw })
+    h.d.tree += '\n- [4] AXButton "移到废纸篓"'
+    const { frame } = await h.call({ op: 'observe', app: 'Fixture' })
+    const result = await h.call({ op: 'act', app: 'Fixture', mode: 'background', windowId: 'main',
+      frame, reuseMs: 500, plan: 'invoke 4' })
+    assert.equal(result.metrics.dispatched, 1)
+    assert.equal(h.questions.length, 1)
+    const [q] = h.questions
+    assert.equal(q.intent.kind, 'approval')
+    assert.equal(q.intent.remember, undefined)
+    assert.equal(q.options[0].label, q.intent.reject)
+    assert.match(q.question, /删除.*\nFixture.*main\n.*移到废纸篓/)
+    assert.equal(h.d.calls.filter(c => c.method === 'invoke').length, 1)
+  }
+})
+
+test('only an explicit fresh answer authorizes a step, even when approval UI fails', async () => {
+  for (const failure of ['stale', 'closing', 'mixed', 'custom', 'duplicate', 'empty', 'wrong']) {
+    const h = harness()
+    const ids = []
+    h.services.userQuestions.ask = async ({ questions: [q] }) => {
+      ids.push(q.id)
+      const answer = { id: q.id, selected: [q.intent.approve] }
+      if (ids.length === 1) return { answers: [answer] }
+      if (failure === 'closing') throw Error('Dialog closed')
+      if (failure === 'stale') answer.id = ids[0]
+      if (failure === 'mixed') answer.selected.push(q.intent.reject)
+      if (failure === 'custom') answer.custom = 'yes'
+      if (failure === 'empty') return undefined
+      if (failure === 'wrong') answer.selected = ['Allow always']
+      return { answers: failure === 'duplicate' ? [answer, answer] : [answer] }
+    }
+    const r = await h.call({ op: 'act', app: 'Fixture', mode: 'background', plan: 'key delete\nkey delete\nfind Increment' })
+    assert.equal(new Set(ids).size, 2)
+    assert.equal(r.reason, 'ACCESS_DENIED')
+    assert.equal(r.metrics.dispatched, 1)
+    assert.match(h.listeners.guard({ agent: h.agent }), /已停止/)
+    assert.deepEqual(h.d.calls.filter(c => h.d.caps.methods.includes(c.method)).map(c => c.method), ['pressKey'])
+  }
+})
+
+test('review excludes editable contents and a late answer after cancellation sends nothing', async () => {
+  const h = harness()
+  h.d.tree += '\n- [7] AXTextField valueWritable=true "Password" = "existing private value"'
+  const stop = new AbortController()
+  let question
+  h.services.userQuestions.ask = async ({ questions: [q] }) => {
+    question = q
+    stop.abort()
+    return { answers: [{ id: q.id, selected: [q.intent.approve] }] }
+  }
+  await assert.rejects(h.call({ op: 'act', app: 'Fixture', mode: 'background',
+    plan: 'set 7 new private value' }, { signal: stop.signal }), /abort/i)
+  assert.ok(question)
+  assert.doesNotMatch(JSON.stringify(question), /private value/)
+  assert.equal(h.d.calls.filter(c => c.method === 'setValue').length, 0)
+})

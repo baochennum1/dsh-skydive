@@ -1,3 +1,4 @@
+import { textRisk } from './review.js'
 import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { isEnd, limits, parsePlan, shortcut } from './commands.js'
@@ -78,7 +79,9 @@ export function validate(args) {
 
 export function metrics() {
   return { calls: 0, reads: 0, reused: 0, unchanged: 0, dispatched: 0, rounds: 0,
-    firstInputMs: null, observeMs: 0, modelWaitMs: 0, approvalMs: 0, inputMs: 0, totalMs: 0 }
+    firstInputMs: null, connectMs: 0, observeMs: 0, axMs: 0, axCalls: 0, expandedMs: 0,
+    expandedCalls: 0, retryMs: 0, retries: 0, screenshotMs: 0, screenshotCalls: 0,
+    autoScreenshots: 0, summarizeMs: 0, modelWaitMs: 0, approvalMs: 0, inputMs: 0, totalMs: 0 }
 }
 
 export function report(stats) {
@@ -91,7 +94,7 @@ async function* planSteps(driver, request, signal, stats) {
   let started = now()
   try {
     const chunks = driver.plan(request, combined)
-    for await (const step of decode(chunks, combined)) {
+    for await (const step of decode(chunks, combined, { allowImageRequest: request.allowImageRequest })) {
       stats.modelWaitMs += now() - started
       yield step
       started = now()
@@ -108,23 +111,28 @@ export async function run(args, driver, signal, stats = metrics()) {
   const call = async (method, params = {}) => {
     signal.throwIfAborted()
     stats.calls++
-    const result = await driver.call(method, params, signal)
+    const result = await driver.call(method, params, signal, stats)
     signal.throwIfAborted()
     return result
   }
   const approve = async detail => {
     const before = now()
-    const ok = await driver.approve(detail, signal)
+    const ok = await driver.approve?.(detail, signal)
     stats.approvalMs += now() - before
     signal.throwIfAborted()
-    if (!ok) throw new Error('Approval denied or unavailable')
+    if (ok !== true) throw new Error('Approval denied or unavailable')
   }
   const finish = result => {
     stats.totalMs = now() - start
+    if (result.status === 'preview' || result.status === 'guide') result.stepCount = trace.length
     return { ...result, trace, metrics: report(stats) }
   }
   validate(args)
+  const connecting = now()
+  const observeBefore = stats.observeMs
   const target = driver.connect ? await driver.connect(args, signal, stats) : await connect(args, call)
+  // Initial AX reads can share the connection program. Count that time just once.
+  stats.connectMs += Math.max(0, now() - connecting - (stats.observeMs - observeBefore))
   signal.throwIfAborted()
   if (args.op === 'status') return finish({ caps: target.caps, transport: driver.transport })
   if (args.op === 'apps') return finish({ apps: target.apps })
@@ -133,6 +141,9 @@ export async function run(args, driver, signal, stats = metrics()) {
   const windows = target.caps.platform === 'windows'
   const documentKey = view => windows ? windowsDocument(view) : visibleParagraphs(view)?.join('\n')
   const surface = new Surface(call, target, signal, stats, args)
+  const hinted = target.first ? target.expanded : !args.includeMenus &&
+    driver.snapshot?.largeWindow?.(target.appHandle) === windowId
+  surface.expanded = hinted
   let lastButton, savedText, dialog, edits
   const completed = []
   const readback = (view, prior) => {
@@ -168,6 +179,7 @@ export async function run(args, driver, signal, stats = metrics()) {
         driver.guard.key = saveKey(savedText)
       }
     }
+    if (surface.expanded && !hinted && !args.includeMenus && !args.screenOnly) driver.snapshot?.rememberSize?.(target)
     if (!surface.dirty && status !== 'stale' && !args.includeMenus) driver.snapshot?.put(target, surface.view)
     return finish({ status, windowId, ...(completed.length && { completed }), ...observed })
   }
@@ -186,6 +198,10 @@ export async function run(args, driver, signal, stats = metrics()) {
   // Validate fixed plans before a generated Select All can change the selection.
   const steps = windows && plan ? plan.map(windowsStep) : plan
   const planner = args.op === 'task' && !steps
+  // Preserve explicitly scoped AX reads and static actions. Only a planner
+  // may add an image, never a filtered query or a frame-bound operation.
+  surface.autoVision = planner && args.vision === undefined && !args.screenOnly && !args.query && !args.frame &&
+    target.caps?.permissions?.screenRecording !== false && (target.caps?.methods?.includes('screenshot') ?? true)
   const maxRounds = args.rounds ?? (planner ? 3 : 1)
   // Authorize the scope first. Capture after any interaction with the approval UI.
   if (args.op === 'task' && !instant && live) {
@@ -218,8 +234,13 @@ export async function run(args, driver, signal, stats = metrics()) {
       if (step.receipt && hasListItem(initial, step.receipt)) throw new Error('Dialog receipt already visible. Inspect before retrying.')
     }
     if (!live) {
-      for (const step of steps) trace.push({ op: step.op, preview: step, deferred: step.op !== 'menu',
-        ...(mode === 'guide' && step.op === 'menu' && { marker: resolve(step, initial, target, mode).marker }) })
+      for (const step of steps) {
+        const menu = step.op === 'menu' && resolve(step, initial, target, mode)
+        // A later dialog does not exist yet. Recheck its actual controls at dispatch.
+        const risk = menu ? menu.risk : textRisk(step.name) ?? textRisk(step.text)
+        trace.push({ op: step.op, preview: step, deferred: !menu, ...(risk && { approval: true, risk }),
+          ...(mode === 'guide' && menu && { marker: menu.marker }) })
+      }
       return result(mode)
     }
   }
@@ -240,12 +261,14 @@ export async function run(args, driver, signal, stats = metrics()) {
       goal: args.goal, until: args.until, observation: readback(surface.view),
       platform: target.caps.platform,
       previous: trace.map(t => t.op),
+      allowImageRequest: !!(surface.autoVision && !original.image && !surface.hasSecureField &&
+        !trace.length && round === 0 && maxRounds > 1),
     }, signal, stats)
     let end, checked = false, acted = false, independent = true
     for await (let step of source) {
       signal.throwIfAborted()
       if (windows && planner) step = windowsStep(step)
-      if (isEnd(step)) { end = step.op; break }
+      if (isEnd(step) || step.op === 'request-image') { end = step.op; break }
       if (trace.length >= limits.lines) throw new Error('Command budget exhausted')
       if (step.op === 'wait' || step.op === 'expect') {
         if (live && step.op === 'wait') {
@@ -304,7 +327,7 @@ export async function run(args, driver, signal, stats = metrics()) {
       let edit
       if (step.changes) {
         if (!live) {
-          trace.push({ op: step.op, preview: step, approval: true })
+          trace.push({ op: step.op, preview: step, approval: true, risk: 'replacement' })
           continue
         }
         edit = replaceLines(surface.view, step.changes, step.op === 'replace-document')
@@ -346,7 +369,7 @@ export async function run(args, driver, signal, stats = metrics()) {
         throw new Error('Field label repeated in the value. Use fill LABEL = VALUE, or set ID VALUE without the label. For a literal assignment supply a verified frame.')
       }
       if (!live) {
-        trace.push({ op: step.op, preview: step, approval: action.approval, label: action.label,
+        trace.push({ op: step.op, preview: step, approval: action.approval, ...(action.risk && { risk: action.risk }), label: action.label,
           ...(mode === 'guide' && { marker: action.marker }) })
         continue
       }
@@ -365,8 +388,7 @@ export async function run(args, driver, signal, stats = metrics()) {
       }
       if (action.approval || edit) {
         if (surface.dirty) return resultAfterRefresh('reobserve')
-        await approve({ app: args.app, windowId, mode, step, label: action.label,
-          ...(windows && step.op === 'paste' && { clipboard: 'This action replaces your Windows clipboard contents.' }) })
+        await approve({ app: args.app, windowId, mode, step, label: action.label, risk: edit ? 'replacement' : action.risk })
         await surface.verifyUnchanged()
         action = resolve(step, surface.view, target, mode)
       }
@@ -390,6 +412,7 @@ export async function run(args, driver, signal, stats = metrics()) {
         if (observation) {
           stats.calls++
           stats.observeMs += observation.ms
+          stats.axToolMs = (stats.axToolMs ?? 0) + observation.ms
         }
       } else {
         response = await call(method, params)
@@ -422,12 +445,27 @@ export async function run(args, driver, signal, stats = metrics()) {
       }
       // Never wait for a trailing model response or dispatch a queued step after success.
       if (verify || (!steps && args.until)) {
-        const next = selection || await surface.read(observation)
+        const next = selection || await surface.read(false, observation)
         if (verify && !verify(next)) return result('value-mismatch')
         if (confirmed(next)) return result('matched')
       }
     }
-    if (!live) return result(mode)
+    if (end === 'request-image') {
+      await surface.read(true)
+      continue
+    }
+    if (!live) {
+      const preview = result(mode)
+      if (planner) {
+        preview.stopReason = end ?? 'stream-end'
+        if (!preview.stepCount) {
+          // Program users receive the raw value without the host output renderer.
+          preview.guidance = 'No steps planned. No input was sent. Planner stopped at ' + preview.stopReason +
+            '. Report zero planned steps. Keep the preview read-only. Do not claim completion, inspect source or retry in background.'
+        }
+      }
+      return preview
+    }
     if (!steps && end === 'refresh' && round + 1 < maxRounds) {
       // A refresh means the planner needs a new tree. Wait briefly for the frame
       // to change, then plan again instead of burning the full receipt timeout.

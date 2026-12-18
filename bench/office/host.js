@@ -1,3 +1,4 @@
+import { trialApproval } from '../approval.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { realpathSync } from 'node:fs'
@@ -114,13 +115,11 @@ export function apply(ctx) {
   ctx.on('user-questions/request', async (req, next) => {
     if ((req.agent !== current?.agent && req.agent !== observer) || req.questions.length !== 1) return next()
     const [question] = req.questions
-    const subject = question.intent?.subject?.name
-    if ((question.id === 'cua-app-access' && [...apps.values()].includes(subject)) ||
-        (question.id.startsWith('cua-flow-') && apps.has(subject) && JSON.parse(question.detail).mode === 'background')) {
-      if (current?.row.interaction && req.agent === current.agent) current.row.interaction.approvals++
-      return { answers: [{ id: question.id, selected: [question.intent.approve] }] }
-    }
-    throw new Error('Outside the temporary office profiles')
+    return trialApproval(question, apps, next, {
+      onApproval() {
+        if (current?.row.interaction && req.agent === current.agent) current.row.interaction.approvals++
+      },
+    })
   }, { global: true })
   ctx.on('tools/result', (exec, result) => {
     if (!current || exec.agent !== current.agent || exec.name !== 'cua' || result.isError) return

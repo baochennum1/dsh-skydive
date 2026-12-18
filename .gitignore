@@ -10,3 +10,10 @@ coverage/
 .env.*
 .npmrc
 .credentials.yaml
+
+# Local experiments and captures
+/dist/
+/bench/**/*-result.json
+/bench/**/*.jsonl
+/bench/**/*.mp4
+/bench/**/takes/

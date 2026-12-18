@@ -1,3 +1,4 @@
+import { trialApproval } from '../approval.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { realpathSync } from 'node:fs'
@@ -82,13 +83,9 @@ export function apply(ctx) {
   ctx.on('user-questions/request', async (req, next) => {
     if (!app || (req.agent !== current?.agent && req.agent !== observer) || req.questions.length !== 1) return next()
     const [q] = req.questions
-    const target = q.intent?.subject?.name
-    if ((q.id === 'cua-app-access' && target === app.name) ||
-        (q.id.startsWith('cua-flow-') && target === app.selector && JSON.parse(q.detail).mode === 'background')) {
-      if (current) current.row.approvals++
-      return { answers: [{ id: q.id, selected: [q.intent.approve] }] }
-    }
-    throw new Error('Outside temporary app')
+    return trialApproval(q, new Map([[app.selector, app.name]]), next, {
+      onApproval() { if (current) current.row.approvals++ },
+    })
   }, { global: true })
   ctx.tools.guard(exec => exec.agent === observer && observer ? undefined : guard(exec, current))
   ctx.on('tools/result', (exec, result) => {

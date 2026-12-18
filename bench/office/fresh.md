@@ -4,7 +4,7 @@
 
 **20 个会话，10 组对照。** 内置严格通过 5/10，Skydive 通过 9/10。逐条读取保存后的文件，两边分别写对 33/58 和 53/58 项。两边各有一次声称完成但没通过文件核验。只有 5 组能比较同一任务的完成时间，全部来自双窗口。
 
-2026-12-16 在 Mac 上用 DSH 0.3.0-rc.2 和官方 `deepseek-flash` 运行，关闭推理，使用静态虚拟指针。所有试次使用同一份 [eaa264b](https://github.com/howtomakeaname/dsh-skydive/commit/eaa264b) 插件包。模型只得到目标、临时进程选择器、分配的工具和相同操作边界。DSH 内置 CUA 用 `cua_run_code`，DSH-SkyDive 用 `cua_flow`。两个工具轮换先后，使用独立会话和应用配置。
+2026-12-16 在 Mac 上用 DSH 0.3.0-rc.2 和官方 `deepseek-flash` 运行，关闭推理，使用静态虚拟指针。所有试次使用同一份 [eaa264b](https://github.com/howtomakeaname/dsh-cua-turbo/commit/eaa264b) 插件包。模型只得到目标、临时进程选择器、分配的工具和相同操作边界。DSH 内置 CUA 用 `cua_run_code`，DSH-SkyDive 用 `cua_flow`。两个工具轮换先后，使用独立会话和应用配置。
 
 真实 Writer 和 Chrome 打开临时生成的业务数据。使用原有模板的第 3、4 套数据，与此前两套数据分开。编号、金额、网址和目标行发生变化，任务模板相同。每个任务从发出用户请求计时，首动作记录 DSH 派发首次原生输入，整轮计到模型结束答复。启动、人工审批、文件打分不在计时内。测试程序只对允许的测试范围自动答复授权。
 

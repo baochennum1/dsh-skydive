@@ -139,3 +139,17 @@ test('refresh after a verified field edit plus a navigation uses the post-naviga
   await execute(d, { op: 'task', app: 'Demo', goal: 'Continue', mode: 'background' })
   assert.equal(n, 2)
 })
+
+test('dialog review checks the actual menu item before continuing the batch', async () => {
+  const d = desktop({ command: '删除(D)' })
+  const args = { ...write, path: ['删除'] }
+  const preview = await execute(d, { ...args, mode: 'preview' })
+  assert.equal(preview.trace.filter(t => t.risk === 'destructive').length, items.length)
+  assert.deepEqual(d.opened, [])
+  d.approve = async q => { d.approvals.push(q); return false }
+  await assert.rejects(execute(d, args), /denied/)
+  assert.match(d.approvals[0].label, /AXMenuItem.*删除/)
+  assert.deepEqual(d.opened, [0])
+  assert.deepEqual(d.closed, [])
+  assert.equal(d.calls.filter(c => c.method === 'invoke').length, 1)
+})

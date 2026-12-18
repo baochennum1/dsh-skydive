@@ -6,6 +6,7 @@
 
 | 命令 | 测试内容 | 在线模型 | 记录 |
 | --- | --- | --- | --- |
+| `bash bench/stop.sh` | 使用本机 DSH 离线模拟电脑操作不可用，检查同批拦截与下一轮恢复，不加载桌面驱动 | 无 | 仅终端输出 |
 | `npm run check:office` | 用固定步骤检查跨应用操作与文件写入 | 无 | [桌面检查](office/direct-checks.jsonl) |
 | `npm run bench:office` | 双文档对账、批量书签迁移、网址审计 | 有 | [多窗口](office/README.md) |
 | `npm run bench:extended` | 三窗口变更交接和只读盘点 | 有 | [三窗口记录](office/extended.md) |
@@ -16,6 +17,17 @@
 | `npm run bench:long` | 图片搜索与 2048 | 有 | [浏览器](long/README.md) |
 | `npm run bench:macos` | 本地单步与流式回放 | 无 | [调度开销](combined-result.json) |
 | `npm run bench:voice` | 本地语音转写 | 无 | [语音](voice/README.md) |
+
+## 如何读结果
+
+- **主对照**　[清单、标签页、表格和幻灯片](scenarios/README.md)按相同任务与数据配对，保留失败和超限样本。[跨应用办公](office/fresh.md)按双方共同通过的配对计算耗时差。两类数据分开统计。
+- **计时**　首动作是首个原生输入的提交时刻。没有输入的试次仍计入总耗时和成功率。[三方交互](interaction/README.md)另测首次可见变化和正确回执。
+- **复算**　`npm test` 离线检查报告中的试次、审批边界和首页数字。报告遇到缺失配对、计时矛盾或成功标记与独立验收冲突时会报错。
+- **历史数据**　[固定快照](https://github.com/howtomakeaname/dsh-cua-turbo/tree/9f0b0644818210fe4ca40c258ec4ff5b546690a3/bench)保留调参、补跑和中断记录。历史报告仍链接到当时的完整样本，不能跨版本拼接成绩。新输出请放在 `.local/`。
+
+## 测试范围与审批
+
+测试脚本只自动答复临时应用的访问请求和限定在该应用的后台任务确认。单步风险审批交给 DSH，不能确认时停止。请勿把测试脚本挂载到日常配置中。复测时记录审批等待和中断。历史记录中的审批策略按当时的版本解释。
 
 ## 跨应用对照
 
@@ -55,7 +67,7 @@ node bench/online/report.js < .local/workflow.log
 node bench/online/report.js < .local/natural.log
 ```
 
-`FLOW_NATURAL=1` 使用只给目标和权限边界的普通请求组，优先于 `FLOW_WORKFLOW`。前两组保持原样。三个组可以分别用 `FLOW_START_PAIR` 从指定轮次续跑，但续跑日志需要自己合并并检查样本完整性。较长批次前可用 `caffeinate -di` 保持显示器和系统不休眠，避免测试中途锁屏产生 `SESSION_LOCKED`。锁屏后的试次无效，不能算作完整报告。普通请求组两批结果的原始记录是 `bench/apps/natural-result.json`（修复前基线）和 `bench/apps/natural-candidate-result.json`（首版候选）。
+`FLOW_NATURAL=1` 使用只给目标和权限边界的普通请求组，优先于 `FLOW_WORKFLOW`。前两组保持原样。三个组可以分别用 `FLOW_START_PAIR` 从指定轮次续跑，但续跑日志需要自己合并并检查样本完整性。较长批次前可用 `caffeinate -di` 保持显示器和系统不休眠，避免测试中途锁屏产生 `SESSION_LOCKED`。锁屏后的试次无效，不能算作完整报告。普通请求组两批结果的原始记录是 [归档 natural-result](https://github.com/howtomakeaname/dsh-cua-turbo/blob/9f0b0644818210fe4ca40c258ec4ff5b546690a3/bench/apps/natural-result.json)（修复前基线）和 [归档 natural-candidate-result](https://github.com/howtomakeaname/dsh-cua-turbo/blob/9f0b0644818210fe4ca40c258ec4ff5b546690a3/bench/apps/natural-candidate-result.json)（首版候选）。
 
 长程真实网页任务使用独立脚本，需要本机 Chrome、网络和已授权的桌面。运行时会打开必应图片和 2048game.com 的临时 Chrome 配置，模型会看到真实网页内容。测试结束后临时目录删除。不要操作被测试的窗口。先用 `FLOW_ONLY=images` 或 `FLOW_ONLY=game2048` 抽查，再跑全套。
 
@@ -102,7 +114,7 @@ node bench/online/report.js < .local/trial.log
 | 默认，流式回放 | 126.9 | 141.5 | 297.9 | 321.9 |
 | 直连，流式回放 | 101.7 | 116.4 | 256.9 | 285.5 |
 
-在合并调度的版本 8a5af13 上，新读比当次内置路径慢 3.9 ms，复用慢 5.7 ms。上一版的两项差距分别为 24.3 与 23.7 ms，差距缩小约 84% 和 76%。前后批次分开运行，系统负载会变化。数据见源码中的 [原始记录](combined-result.json) 和 `bench/macos-result.json`。
+在合并调度的版本 8a5af13 上，新读比当次内置路径慢 3.9 ms，复用慢 5.7 ms。上一版的两项差距分别为 24.3 与 23.7 ms，差距缩小约 84% 和 76%。前后批次分开运行，系统负载会变化。数据见源码中的 [原始记录](combined-result.json) 和 [归档 macos-result](https://github.com/howtomakeaname/dsh-cua-turbo/blob/9f0b0644818210fe4ca40c258ec4ff5b546690a3/bench/macos-result.json)。
 
 固定回放组在 50 ms 给出完整动作行，350 ms 给出结束行。内置组等待整段生成，再运行手写程序。插件组边接收边执行，读回指定计数后结束。这项测试只用于验证流式重叠执行，不用于估计在线模型收益。
 
@@ -120,3 +132,22 @@ node bench/online/report.js < .local/extended.log > .local/extended.json
 - `FLOW_ONLY=inventory` 按清单选出 6 条书签，对照预期编号，在另一份报告按指定行序写入实际编号、核对结论和差异数。
 
 验收检查清单未变、书签内容与顺序、报告完整段落、各应用的保存次数和会话是否正常结束。`interaction.inputMs` 记录每次原生输入提交相对用户请求的时间。两次输入间隔包含思考、等待和读回，不代表整个界面没有变化。`interaction.approvals` 仅计测试进程内由脚本处理的授权请求，不含准备窗口的授权和人工反应时间。
+
+## 离线检查 DSH 程序预设
+
+在安装了 DSH Desktop 的 Mac 上运行 `bash bench/ptc.sh`。它通过隔离配置调用 DSH 程序工具，验证文本和图片附件能进入宿主模型流。窗口和模型输出均为模拟数据，不访问在线模型或个人窗口。
+
+## 在本机分析一次窗口观察
+
+如果有发生延迟的那次 DSH 会话文件，可以在本机从源码运行下列命令。压缩文件需安装 `zstd`，也可传已解压的 JSONL。请勿上传原始会话。
+
+```sh
+node bench/observation.js /path/to/session.v4.jsonl.zstd
+```
+
+工具只输出已知的桌面读取方法名、程序序号、耗时、是否扩大读取、失败标记和允许的数值指标。不输出窗口、截图、路径或模型文字。按出现次序核对相邻事件，`ms` 是 DSH 嵌套调用开始到结束的时间，包括调度和工具等待。`gapMs` 是与上一次读取之间的间隔，其他工具也可能占用这段时间。并发调用可能重叠，缺失事件无法推算。
+
+- 一次 `getState` 就很慢时，先查目标应用响应与原生调用。
+- 首次读取后又出现 `expanded: true`，说明使用了更大的遍历范围。结合前后帧判断是否重读。
+- `failed: true` 之后的重复读取可能是重试。约 80 或 160 毫秒的间隔符合插件退避策略。
+- 若读取事件均很快而 `observeMs` 很大，检查程序启动、结果传递、截图及重试。模型等待由 `modelWaitMs` 单独统计。

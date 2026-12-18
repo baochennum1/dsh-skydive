@@ -9,7 +9,7 @@ import { firstInputChart } from '../bench/office/first-input.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const read = file => readFileSync(root + file, 'utf8').replaceAll('\r\n', '\n')
-const project = 'https://github.com/howtomakeaname/dsh-skydive/'
+const project = 'https://github.com/howtomakeaname/dsh-cua-turbo/'
 
 test('README charts match the recorded cross-app trials', () => {
   for (const lang of ['zh', 'en']) {
@@ -75,11 +75,13 @@ test('the npm archive contains the DSH bundle and self-contained user guides', t
 test('the README badge matches the package and both demos support reduced motion', () => {
   const { version } = JSON.parse(read('package.json'))
   const badge = read('docs/assets/npm.svg')
+  assert.match(read('docs/assets/wordmark.svg'), /DSH CUA Turbo/)
   assert.ok(badge.includes('>v' + version + '</text>'))
   for (const [lang, file] of [['zh', 'README.md'], ['en', 'docs/README.en.md']]) {
     const page = read(file)
     const demo = 'assets/rename.' + lang + '.svg'
     assert.ok(page.includes('alt="npm v' + version + '"'))
+    assert.ok(page.includes('href="https://www.npmjs.com/package/dsh-cua-turbo"'))
     assert.ok(page.includes(demo))
     const svg = read('docs/' + demo)
     assert.match(svg, /prefers-reduced-motion:\s*reduce/)

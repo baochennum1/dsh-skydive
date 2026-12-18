@@ -33,6 +33,9 @@ test('interaction summary requires complete blocks and observed evidence for suc
   const log = () => ['ROUTE ' + JSON.stringify(route), ...rows.map(row => 'INTERACTION ' + JSON.stringify(row))].join('\n')
   const report = () => interactionReport(log())
   assert.equal(report().matched.flow.trials, 3)
+  rows[0].interruption = 'locked'
+  assert.throws(report)
+  delete rows[0].interruption
   rows[0].receiptMs = null
   assert.throws(report)
   Object.assign(rows[0], { correct: false, success: false, firstChangeMs: null })
